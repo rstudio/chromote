@@ -212,7 +212,7 @@ test_that("CDP protocol errors are classed conditions with code and data", {
 
   err <- expect_error(
     page$Page$navigate(url = 1),
-    class = "chromote_error_cdp_command"
+    class = "chromote_error_command"
   )
   expect_s3_class(err, "chromote_error")
   expect_match(conditionMessage(err), "\\[-32602\\]")

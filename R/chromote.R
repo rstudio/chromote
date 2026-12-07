@@ -276,7 +276,7 @@ Chromote <- R6Class(
         )
         cli::cli_abort(
           header,
-          class = chromote_error_class("cdp_command"),
+          class = chromote_error_class("command"),
           call = NULL,
           code = e$code,
           data = e$data

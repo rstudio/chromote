@@ -2,7 +2,7 @@
 
 ## New features
 
-* CDP protocol errors from `send_command()` and the `ChromoteSession` command methods are now conditions of class `chromote_error_cdp_command`, with the message formatted as `message [code]`. The `code` and `data` returned by the browser are available as fields on the condition, and a string `data` is also shown in the error message. (#246)
+* CDP protocol errors from `send_command()` and the `ChromoteSession` command methods are now conditions of class `chromote_error_command`, with the message formatted as `message [code]`. The `code` and `data` returned by the browser are available as fields on the condition, and a string `data` is also shown in the error message. (#246)
 
 * Timeouts waiting for a command response, an event, or the browser connection now signal conditions of class `chromote_error_command_timeout`, `chromote_error_event_timeout` and `chromote_error_connect_timeout`, which all inherit from `chromote_error_timeout`. (#246)
 
