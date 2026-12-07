@@ -266,12 +266,19 @@ Chromote <- R6Class(
       })
 
       p <- p$catch(function(e) {
-        stop(
-          "code: ",
-          e$code,
-          "\n  message: ",
-          e$message,
-          if (!is.null(e$data)) paste0("\n  data: ", e$data)
+        msg <- e$message
+        code <- e$code
+        data <- e$data
+        header <- c(
+          "{msg} [{code}]",
+          "i" = if (rlang::is_string(data)) "{data}"
+        )
+        cli::cli_abort(
+          header,
+          class = chromote_error_class("cdp_command"),
+          call = NULL,
+          code = e$code,
+          data = e$data
         )
       })
 

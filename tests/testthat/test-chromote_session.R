@@ -203,3 +203,21 @@ test_that("ChromoteSession with deviceScaleFactor = 0", {
     )
   )
 })
+
+test_that("CDP protocol errors are classed conditions with code and data", {
+  skip_if_no_chromote()
+
+  page <- ChromoteSession$new()
+  withr::defer(page$close())
+
+  err <- expect_error(
+    page$Page$navigate(url = 1),
+    class = "chromote_error_cdp_command"
+  )
+  expect_s3_class(err, "chromote_error")
+  expect_match(conditionMessage(err), "\\[-32602\\]")
+  expect_match(conditionMessage(err), err$data, fixed = TRUE)
+  expect_equal(err$code, -32602L)
+  expect_type(err$data, "character")
+  expect_null(err$call)
+})
