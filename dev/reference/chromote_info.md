@@ -62,7 +62,10 @@ chromote_info()
 #> 
 #> ---- Chrome ----
 #>    Path: /usr/bin/google-chrome
-#> Version: Google Chrome 157.0.8103.50
+#> Version: (unknown)
 #>    Args: --headless --no-sandbox --disable-dev-shm-usage
 #>          --force-color-profile=srgb --disable-extensions --mute-audio
+#>   Error: Timed out.
+#>   Error message:
+#> 
 ```

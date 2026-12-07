@@ -4,6 +4,13 @@
 
 ### Bug fixes
 
+- Chrome now uses a unique profile directory under R’s
+  [`tempdir()`](https://rdrr.io/r/base/tempfile.html) unless
+  `--user-data-dir` is supplied. This ensures that R removes these
+  profiles on normal session exit, even if Chrome was forcibly stopped,
+  instead of leaving them in Chrome’s headless profile directory.
+  ([\#239](https://github.com/rstudio/chromote/issues/239))
+
 - Launching a browser that relaunched itself, e.g. Microsoft Edge on
   Windows, now stops immediately with a clear error suggesting
   `--edge-skip-compat-layer-relaunch` for Edge, instead of retrying

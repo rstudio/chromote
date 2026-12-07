@@ -62,6 +62,9 @@ Create a new Chrome object.
   [here](https://peter.sh/experiments/chromium-command-line-switches/)
   for a list of possible arguments. Defaults to
   [`get_chrome_args()`](https://rstudio.github.io/chromote/dev/reference/default_chrome_args.md).
+  Unless `--user-data-dir` is supplied, Chrome uses a unique profile
+  directory under [`tempdir()`](https://rdrr.io/r/base/tempfile.html),
+  which R removes on normal R session exit.
 
 #### Returns
 
