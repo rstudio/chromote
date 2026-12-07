@@ -42,7 +42,8 @@ promise_timeout <- function(
   p,
   timeout,
   loop = current_loop(),
-  timeout_message = NULL
+  timeout_message = NULL,
+  timeout_class = chromote_error_class("timeout")
 ) {
   promise(function(resolve, reject) {
     cancel_timer <- later_with_interrupt(
@@ -51,7 +52,11 @@ promise_timeout <- function(
           timeout_message <- "Promise timed out"
         }
 
-        reject(timeout_message)
+        reject(rlang::error_cnd(
+          class = timeout_class,
+          message = timeout_message,
+          call = NULL
+        ))
       },
       timeout,
       loop = loop,

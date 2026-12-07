@@ -103,7 +103,8 @@ Chromote <- R6Class(
               getOption("chromote.timeout", 10),
               ")` ",
               "to increase the timeout."
-            )
+            ),
+            timeout_class = chromote_error_class("connect_timeout", "timeout")
           )
         })
 
@@ -290,7 +291,8 @@ Chromote <- R6Class(
           timeout_message = paste0(
             "Chromote: timed out waiting for response to command ",
             msg$method
-          )
+          ),
+          timeout_class = chromote_error_class("command_timeout", "timeout")
         )
       }
 
