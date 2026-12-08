@@ -11,10 +11,16 @@ Run it **after** setting up R. If your package depends on chromote, you can also
 steps:
   - uses: actions/checkout@v4
   - uses: r-lib/actions/setup-r@v2
-  - uses: rstudio/chromote/setup-chromote@v1
+  - uses: rstudio/chromote/setup-chromote@actions/v1
     # with:
     #   chrome-version: 133.0.6943.141
 ```
+
+## Versioning
+
+The example uses the floating tag `actions/v1`, which tracks the latest version of the action.
+It is independent of chromote's package releases, which use tags like `v0.5.1`.
+Breaking changes to the action move to a new major version, like `actions/v2`.
 
 ## Inputs
 

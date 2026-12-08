@@ -1,3 +1,16 @@
+# Versioning: this action is versioned with the floating tag `actions/v1`,
+# independent of chromote's package releases (tags like `v0.5.1`). Users
+# reference the action as `rstudio/chromote/setup-chromote@actions/v1`.
+#
+# To publish changes, move the tag to the commit that should ship:
+#
+#   git tag -f actions/v1
+#   git push --force origin refs/tags/actions/v1
+#
+# If a change breaks the action's inputs, outputs, or behavior, create a new
+# major tag instead (e.g. `actions/v2`), push it, and point the references in
+# vignettes/github-actions.Rmd and setup-chromote/README.md at the new tag.
+
 name: Set up chromote and Chrome
 description: >-
   Installs chromote (if needed), downloads a Chrome for Testing binary,
