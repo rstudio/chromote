@@ -117,18 +117,26 @@ test_that("chromote_timeout() falls back through option tiers", {
 
 test_that("chromote_timeout() validates option values", {
   withr::local_options(chromote.timeout.command = "fast")
-  expect_error(chromote_timeout("command"), "chromote.timeout.command")
+  expect_snapshot(error = TRUE, {
+    chromote_timeout("command")
+  })
 
   withr::local_options(chromote.timeout.command = -1)
-  expect_error(chromote_timeout("command"), "chromote.timeout.command")
+  expect_snapshot(error = TRUE, {
+    chromote_timeout("command")
+  })
 
   withr::local_options(chromote.timeout.command = 1.5)
-  expect_error(chromote_timeout("command"), "chromote.timeout.command")
+  expect_snapshot(error = TRUE, {
+    chromote_timeout("command")
+  })
 
   # The scoped option is validated even when a valid general option is set
   withr::local_options(
     chromote.timeout = 25,
     chromote.timeout.connect = "fast"
   )
-  expect_error(chromote_timeout("connect"), "chromote.timeout.connect")
+  expect_snapshot(error = TRUE, {
+    chromote_timeout("connect")
+  })
 })
