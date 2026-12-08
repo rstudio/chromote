@@ -10,7 +10,7 @@
 
 ## Bug fixes
 
-* `chrome_versions_add()` and related functions now support `linux-arm64` (AArch64) systems, following the release of Chrome for Testing builds for Linux ARM64. (#237)
+* `chrome_versions_add()` and related functions now support `linux-arm64` (AArch64) systems, following the release of Chrome for Testing builds for Linux ARM64. (thanks @king-of-poppk, #248)
 
 * Chrome now uses a unique profile directory under R's `tempdir()` unless `--user-data-dir` is supplied. This ensures that R removes these profiles on normal session exit, even if Chrome was forcibly stopped, instead of leaving them in Chrome's headless profile directory. (#239)
 
