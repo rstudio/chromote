@@ -112,7 +112,9 @@ object that is created.</p>
     <h2 id="public-fields">Public fields<a class="anchor" aria-label="anchor" href="#public-fields"></a></h2>
     <p></p><div class="r6-fields"><dl><dt><code>default_timeout</code></dt>
 <dd><p>Default timeout in seconds for <span class="pkg">chromote</span> to
-wait for a Chrome DevTools Protocol response.</p></dd>
+wait for a Chrome DevTools Protocol response. Initialized from the
+<code>chromote.timeout.command</code> option (which falls back to
+<code>chromote.timeout</code>); can be set on the object to override the option.</p></dd>
 
 
     <dt><code>protocol</code></dt>

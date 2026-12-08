@@ -19,7 +19,20 @@ are supported, chromote will use the option first.
   more details.
 
 - `chromote.timeout`  
-  Timeout (in seconds) for Chrome to launch or connect. Default is `10`.
+  Default timeout (in seconds) for chromote operations. Used as the
+  fallback for the scoped timeout options below when they are not set.
+  Default is `10`.
+
+- `chromote.timeout.connect`  
+  Timeout (in seconds) for Chrome to launch or connect. Falls back to
+  `chromote.timeout` when unset. Default is `10`.
+
+- `chromote.timeout.command`  
+  Timeout (in seconds) for Chrome DevTools Protocol commands, used to
+  initialize the `default_timeout` field of a new
+  [Chromote](https://rstudio.github.io/chromote/dev/reference/Chromote.md)
+  object (and inherited by its `ChromoteSession`s). Falls back to
+  `chromote.timeout` when unset. Default is `10`.
 
 - `chromote.launch.echo_cmd`  
   Echo the command used to launch Chrome to the console for debugging.

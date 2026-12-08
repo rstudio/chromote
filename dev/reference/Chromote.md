@@ -23,7 +23,9 @@ every `ChromoteSession` object that is created.
 - `default_timeout`:
 
   Default timeout in seconds for chromote to wait for a Chrome DevTools
-  Protocol response.
+  Protocol response. Initialized from the `chromote.timeout.command`
+  option (which falls back to `chromote.timeout`); can be set on the
+  object to override the option.
 
 - `protocol`:
 

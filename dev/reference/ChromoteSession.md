@@ -17,7 +17,8 @@ it, but this is not currently supported by chromote.
 - `default_timeout`:
 
   Default timeout in seconds for chromote to wait for a Chrome DevTools
-  Protocol response.
+  Protocol response. Inherited from the parent `Chromote` object when
+  the session is created; can be set on the session to override it.
 
 - `protocol`:
 

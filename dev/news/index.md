@@ -4,6 +4,14 @@
 
 ### New features
 
+- New scoped timeout options `chromote.timeout.command` and
+  `chromote.timeout.connect` override the general `chromote.timeout`
+  option, which is now the fallback for both. `chromote.timeout.command`
+  sets the initial `default_timeout` of a new `Chromote` object
+  (previously hard-coded to 10 seconds), and `chromote.timeout.connect`
+  applies to launching and connecting to Chrome.
+  ([\#249](https://github.com/rstudio/chromote/issues/249))
+
 - CDP protocol errors from `send_command()` and the `ChromoteSession`
   command methods are now conditions of class `chromote_error_command`,
   with the message formatted as `message [code]`. The `code` and `data`

@@ -12,7 +12,17 @@ Headless mode for Chrome. Can be "old" or "new". See
 Chrome Headless mode
 for more details.
 chromote.timeout
-Timeout (in seconds) for Chrome to launch or connect. Default is 10.
+Default timeout (in seconds) for chromote operations. Used as the
+fallback for the scoped timeout options below when they are not set.
+Default is 10.
+chromote.timeout.connect
+Timeout (in seconds) for Chrome to launch or connect. Falls back to
+chromote.timeout when unset. Default is 10.
+chromote.timeout.command
+Timeout (in seconds) for Chrome DevTools Protocol commands, used to
+initialize the default_timeout field of a new Chromote object (and
+inherited by its ChromoteSessions). Falls back to chromote.timeout
+when unset. Default is 10.
 chromote.launch.echo_cmd
 Echo the command used to launch Chrome to the console for debugging.
 Default is FALSE.
@@ -30,7 +40,17 @@ Headless mode for Chrome. Can be "old" or "new". See
 Chrome Headless mode
 for more details.
 chromote.timeout
-Timeout (in seconds) for Chrome to launch or connect. Default is 10.
+Default timeout (in seconds) for chromote operations. Used as the
+fallback for the scoped timeout options below when they are not set.
+Default is 10.
+chromote.timeout.connect
+Timeout (in seconds) for Chrome to launch or connect. Falls back to
+chromote.timeout when unset. Default is 10.
+chromote.timeout.command
+Timeout (in seconds) for Chrome DevTools Protocol commands, used to
+initialize the default_timeout field of a new Chromote object (and
+inherited by its ChromoteSessions). Falls back to chromote.timeout
+when unset. Default is 10.
 chromote.launch.echo_cmd
 Echo the command used to launch Chrome to the console for debugging.
 Default is FALSE.
@@ -111,7 +131,17 @@ Headless mode for Chrome. Can be <code>"old"</code> or <code>"new"</code>. See
 <a href="https://developer.chrome.com/docs/chromium/new-headless" class="external-link">Chrome Headless mode</a>
 for more details.</p></li>
 <li><p><code>chromote.timeout</code> <br>
-Timeout (in seconds) for Chrome to launch or connect. Default is <code>10</code>.</p></li>
+Default timeout (in seconds) for <span class="pkg">chromote</span> operations. Used as the
+fallback for the scoped timeout options below when they are not set.
+Default is <code>10</code>.</p></li>
+<li><p><code>chromote.timeout.connect</code> <br>
+Timeout (in seconds) for Chrome to launch or connect. Falls back to
+<code>chromote.timeout</code> when unset. Default is <code>10</code>.</p></li>
+<li><p><code>chromote.timeout.command</code> <br>
+Timeout (in seconds) for Chrome DevTools Protocol commands, used to
+initialize the <code>default_timeout</code> field of a new <a href="Chromote.html">Chromote</a> object (and
+inherited by its <code>ChromoteSession</code>s). Falls back to <code>chromote.timeout</code>
+when unset. Default is <code>10</code>.</p></li>
 <li><p><code>chromote.launch.echo_cmd</code> <br>
 Echo the command used to launch Chrome to the console for debugging.
 Default is <code>FALSE</code>.</p></li>
