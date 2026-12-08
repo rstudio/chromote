@@ -45,13 +45,11 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         chromote: [dev, cran]
-        binary: [chrome-headless-shell]
+        binary: [chrome, chrome-headless-shell]
         version: ${{ fromJSON(needs.plan.outputs.versions) }}
         include:
-          # Full Chrome, and older/newer Ubuntu releases for system libraries
-          - { os: ubuntu-latest, chromote: dev, binary: chrome, version: "${{ fromJSON(needs.plan.outputs.versions)[0] }}" }
+          # Older Ubuntu releases for system libraries
           - { os: ubuntu-22.04, chromote: dev, binary: chrome-headless-shell, version: "${{ fromJSON(needs.plan.outputs.versions)[0] }}" }
-          - { os: ubuntu-24.04, chromote: dev, binary: chrome, version: "${{ fromJSON(needs.plan.outputs.versions)[0] }}" }
     steps:
       - uses: actions/checkout@v4
       - uses: r-lib/actions/setup-r@v2
