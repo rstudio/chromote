@@ -112,12 +112,23 @@ appropriate):</p><ul><li><p><a href="https://peter.sh/experiments/chromium-comma
 (if not, check runs on GHA never terminate).</p></li>
 <li><p>Disables GPU hardware acceleration. If software renderer is not in place, then the GPU process won't launch.</p></li>
 </ul></li>
-<li><p><a href="https://peter.sh/experiments/chromium-command-line-switches/#no-sandbox" class="external-link"><code>"--no-sandbox"</code></a></p><ul><li><p>Only added when <code>CI</code> system environment variable is set, when the
-user on a Linux system is not set, or when executing inside a Docker container.</p></li>
-<li><p>Disables the sandbox for all process types that are normally sandboxed. Meant to be used as a browser-level switch for testing purposes only</p></li>
+<li><p><a href="https://peter.sh/experiments/chromium-command-line-switches/#no-sandbox" class="external-link"><code>"--no-sandbox"</code></a></p><ul><li><p>When <code>chromote.disable_sandbox</code> is <code>"auto"</code> (the default), added when
+the <code>CI</code> system environment variable is set, when the user on a Linux
+system is not set, when running as root, or when executing inside a
+container (Docker, Podman, containerd/Kubernetes, LXC, ...).</p></li>
+<li><p>Container detection is a reliability heuristic, not a test of whether
+Chrome's sandbox can work. Set <code>chromote.disable_sandbox = "never"</code> or
+<code>CHROMOTE_DISABLE_SANDBOX=never</code> before launching Chrome to skip these
+checks and keep the sandbox enabled. Use <code>"always"</code> to add the flag
+without detection. See <a href="chromote-options.html">chromote-options</a>.</p></li>
+<li><p>Disables the sandbox for all process types that are normally sandboxed,
+reducing protection when rendering untrusted content. Meant to be used
+as a browser-level switch for testing purposes only.</p></li>
+<li><p>Arguments supplied with <code>set_chrome_args()</code> or <code>Chrome$new(args = ...)</code>
+take precedence over this automatic behavior.</p></li>
 </ul></li>
-<li><p><a href="https://peter.sh/experiments/chromium-command-line-switches/#disable-dev-shm-usage" class="external-link"><code>"--disable-dev-shm-usage"</code></a></p><ul><li><p>Only added when <code>CI</code> system environment variable is set or when inside a docker instance.</p></li>
-<li><p>The <code>/dev/shm</code> partition is too small in certain VM environments, causing Chrome to fail or crash.</p></li>
+<li><p><a href="https://peter.sh/experiments/chromium-command-line-switches/#disable-dev-shm-usage" class="external-link"><code>"--disable-dev-shm-usage"</code></a></p><ul><li><p>Added on Linux, or when <code>CI</code> system environment variable is set.</p></li>
+<li><p>The <code>/dev/shm</code> partition is too small in certain VM and container environments, causing Chrome to fail or crash.</p></li>
 </ul></li>
 <li><p><a href="https://peter.sh/experiments/chromium-command-line-switches/#force-color-profile" class="external-link"><code>"--force-color-profile=srgb"</code></a></p><ul><li><p>This means that screenshots taken on a laptop plugged into an external
 monitor will often have subtly different colors than one taken when

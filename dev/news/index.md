@@ -12,6 +12,14 @@
   applies to launching and connecting to Chrome.
   ([\#249](https://github.com/rstudio/chromote/issues/249))
 
+- New `chromote.disable_sandbox` option and `CHROMOTE_DISABLE_SANDBOX`
+  environment variable control whether chromote adds `--no-sandbox` to
+  the default Chrome arguments. Use `"never"` to skip automatic
+  detection and keep Chrome’s sandbox enabled, or `"always"` to disable
+  the sandbox without detection. The default, `"auto"`, preserves the
+  detection-based behavior. Boolean aliases are also accepted.
+  ([\#250](https://github.com/rstudio/chromote/issues/250))
+
 - CDP protocol errors from `send_command()` and the `ChromoteSession`
   command methods are now conditions of class `chromote_error_command`,
   with the message formatted as `message [code]`. The `code` and `data`
@@ -78,6 +86,21 @@
   original error, instead of being reported as unavailable ports.
   Existing generic startup retries are unchanged.
   ([\#242](https://github.com/rstudio/chromote/issues/242))
+
+- Chrome is now launched with `--no-sandbox` when running as root or
+  inside any OCI-style container (Docker, Podman, containerd/Kubernetes,
+  LXC, …), not only Docker. Container detection no longer relies on
+  Docker-specific markers or cgroup v1 membership, which is invisible on
+  modern cgroup v2 hosts, e.g. Posit Connect Cloud. When Chrome fails to
+  launch because it could not start its sandbox, the error now suggests
+  adding `--no-sandbox`.
+  ([\#250](https://github.com/rstudio/chromote/issues/250))
+
+- On Linux, `--disable-dev-shm-usage` is now always added, matching
+  Puppeteer and Playwright, instead of only on CI or inside Docker.
+  `/dev/shm` is routinely too small in containers of any runtime, and
+  the cost is only some extra I/O in `/tmp`.
+  ([\#250](https://github.com/rstudio/chromote/issues/250))
 
 ## chromote 0.5.1
 

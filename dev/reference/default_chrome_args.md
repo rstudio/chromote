@@ -48,21 +48,35 @@ appropriate):
 
 - [`"--no-sandbox"`](https://peter.sh/experiments/chromium-command-line-switches/#no-sandbox)
 
-  - Only added when `CI` system environment variable is set, when the
-    user on a Linux system is not set, or when executing inside a Docker
-    container.
+  - When `chromote.disable_sandbox` is `"auto"` (the default), added
+    when the `CI` system environment variable is set, when the user on a
+    Linux system is not set, when running as root, or when executing
+    inside a container (Docker, Podman, containerd/Kubernetes, LXC,
+    ...).
+
+  - Container detection is a reliability heuristic, not a test of
+    whether Chrome's sandbox can work. Set
+    `chromote.disable_sandbox = "never"` or
+    `CHROMOTE_DISABLE_SANDBOX=never` before launching Chrome to skip
+    these checks and keep the sandbox enabled. Use `"always"` to add the
+    flag without detection. See
+    [chromote-options](https://rstudio.github.io/chromote/dev/reference/chromote-options.md).
 
   - Disables the sandbox for all process types that are normally
-    sandboxed. Meant to be used as a browser-level switch for testing
-    purposes only
+    sandboxed, reducing protection when rendering untrusted content.
+    Meant to be used as a browser-level switch for testing purposes
+    only.
+
+  - Arguments supplied with `set_chrome_args()` or
+    `Chrome$new(args = ...)` take precedence over this automatic
+    behavior.
 
 - [`"--disable-dev-shm-usage"`](https://peter.sh/experiments/chromium-command-line-switches/#disable-dev-shm-usage)
 
-  - Only added when `CI` system environment variable is set or when
-    inside a docker instance.
+  - Added on Linux, or when `CI` system environment variable is set.
 
-  - The `/dev/shm` partition is too small in certain VM environments,
-    causing Chrome to fail or crash.
+  - The `/dev/shm` partition is too small in certain VM and container
+    environments, causing Chrome to fail or crash.
 
 - [`"--force-color-profile=srgb"`](https://peter.sh/experiments/chromium-command-line-switches/#force-color-profile)
 

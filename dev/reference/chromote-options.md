@@ -18,6 +18,19 @@ are supported, chromote will use the option first.
   mode](https://developer.chrome.com/docs/chromium/new-headless) for
   more details.
 
+- `chromote.disable_sandbox`, `CHROMOTE_DISABLE_SANDBOX`  
+  Controls whether chromote adds `--no-sandbox` to the default Chrome
+  arguments. `"auto"` (the default) detects environments where Chrome's
+  sandbox may not work; `"never"` skips these checks and never adds the
+  flag; and `"always"` skips these checks and always adds it. Explicit
+  arguments supplied with
+  [`set_chrome_args()`](https://rstudio.github.io/chromote/dev/reference/default_chrome_args.md)
+  or `Chrome$new(args = ...)` are unaffected. The R option also accepts
+  `TRUE` and `FALSE`, equivalent to `"always"` and `"never"`. Both
+  settings accept the case-insensitive string aliases `"1"`, `"yes"`,
+  and `"true"` for `"always"`, and `"0"`, `"no"`, and `"false"` for
+  `"never"`.
+
 - `chromote.timeout`  
   Default timeout (in seconds) for chromote operations. Used as the
   fallback for the scoped timeout options below when they are not set.
