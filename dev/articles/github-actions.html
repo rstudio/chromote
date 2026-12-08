@@ -121,10 +121,9 @@ action then uses the chromote that is already installed.</p>
 <span id="cb1-3"><a href="#cb1-3" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> r-lib/actions/setup-r@v2</span></span>
 <span id="cb1-4"><a href="#cb1-4" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> rstudio/chromote/setup-chromote@actions/v1</span></span></code></pre></div>
 <p>With no inputs, the action installs the latest stable release of
-<code>chrome-headless-shell</code>. The action sets the
-<code>CHROMOTE_CHROME</code> environment variable, so
-<code>ChromoteSession$new()</code> and anything built on chromote, like
-<a href="https://rstudio.github.io/shinytest2/" class="external-link">shinytest2</a> or <a href="https://rstudio.github.io/webshot2/" class="external-link">webshot2</a>, uses that
+Chrome for Testing. The action sets the <code>CHROMOTE_CHROME</code>
+environment variable, so <code>ChromoteSession$new()</code> and anything
+built on chromote, like <a href="https://rstudio.github.io/shinytest2/" class="external-link">shinytest2</a> or <a href="https://rstudio.github.io/webshot2/" class="external-link">webshot2</a>, uses that
 browser in all later steps of the job.</p>
 </div>
 <div class="section level2">
@@ -154,10 +153,10 @@ release can’t break your builds unexpectedly. Then follow
 <code>latest-stable</code> in a <a href="https://docs.github.com/en/actions/writing-workflows/choosing-when-your-workflow-runs/events-that-trigger-workflows#schedule" class="external-link">scheduled
 workflow</a>, so you find out about problems with new releases before
 your users do.</p>
-<p>By default the action installs <code>chrome-headless-shell</code>,
-which is much smaller than Chrome and sufficient for most uses. Set
-<code>binary: chrome</code> to use the full Chrome for Testing build
-instead.</p>
+<p>By default the action installs the full Chrome for Testing build. Set
+<code>binary: chrome-headless-shell</code> to use
+<code>chrome-headless-shell</code> instead, which is much smaller and
+sufficient for most uses.</p>
 </div>
 <div class="section level2">
 <h2 id="inputs-and-outputs">Inputs and outputs<a class="anchor" aria-label="anchor" href="#inputs-and-outputs"></a>
@@ -182,9 +181,9 @@ above.</td>
 </tr>
 <tr class="even">
 <td align="left"><code>binary</code></td>
-<td align="left"><code>chrome-headless-shell</code></td>
-<td align="left">The binary to install:
-<code>chrome-headless-shell</code> or <code>chrome</code>.</td>
+<td align="left"><code>chrome</code></td>
+<td align="left">The binary to install: <code>chrome</code> or
+<code>chrome-headless-shell</code>.</td>
 </tr>
 <tr class="odd">
 <td align="left"><code>chromote-ref</code></td>

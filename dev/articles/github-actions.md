@@ -23,10 +23,10 @@ steps:
   - uses: rstudio/chromote/setup-chromote@actions/v1
 ```
 
-With no inputs, the action installs the latest stable release of
-`chrome-headless-shell`. The action sets the `CHROMOTE_CHROME`
-environment variable, so `ChromoteSession$new()` and anything built on
-chromote, like [shinytest2](https://rstudio.github.io/shinytest2/) or
+With no inputs, the action installs the latest stable release of Chrome
+for Testing. The action sets the `CHROMOTE_CHROME` environment variable,
+so `ChromoteSession$new()` and anything built on chromote, like
+[shinytest2](https://rstudio.github.io/shinytest2/) or
 [webshot2](https://rstudio.github.io/webshot2/), uses that browser in
 all later steps of the job.
 
@@ -60,16 +60,16 @@ release can’t break your builds unexpectedly. Then follow
 workflow](https://docs.github.com/en/actions/writing-workflows/choosing-when-your-workflow-runs/events-that-trigger-workflows#schedule),
 so you find out about problems with new releases before your users do.
 
-By default the action installs `chrome-headless-shell`, which is much
-smaller than Chrome and sufficient for most uses. Set `binary: chrome`
-to use the full Chrome for Testing build instead.
+By default the action installs the full Chrome for Testing build. Set
+`binary: chrome-headless-shell` to use `chrome-headless-shell` instead,
+which is much smaller and sufficient for most uses.
 
 ## Inputs and outputs
 
 | Input | Default | Description |
 |:---|:---|:---|
 | `chrome-version` | `latest-stable` | The version of Chrome to install, as described above. |
-| `binary` | `chrome-headless-shell` | The binary to install: `chrome-headless-shell` or `chrome`. |
+| `binary` | `chrome` | The binary to install: `chrome` or `chrome-headless-shell`. |
 | `chromote-ref` |  | A [package reference](https://r-lib.github.io/pkgdepends/#package-references) to install chromote from, like `rstudio/chromote@main`. By default, the action installs chromote from CRAN, unless chromote is already installed. |
 | `install-deps` | `true` | On Linux, install system libraries that Chrome needs, but only if they are missing. Set to `false` to skip this. |
 | `cache` | `true` | Cache the downloaded Chrome binary between workflow runs. |
