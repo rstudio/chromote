@@ -24,8 +24,8 @@ It works the same way on Linux, macOS, and Windows runners.
 
 ## Quick start
 
-Add the action to your workflow after you set up R.
-If your workflow installs your package's dependencies with `r-lib/actions/setup-r-dependencies` and chromote is one of them, add the action after that step instead.
+Add the action to your workflow after you set up R with [`r-lib/actions/setup-r`](https://github.com/r-lib/actions/tree/v2-branch/setup-r).
+If your workflow installs your package's dependencies with [`r-lib/actions/setup-r-dependencies`](https://github.com/r-lib/actions/tree/v2-branch/setup-r-dependencies) and chromote is one of them, add the action after that step instead.
 The action then uses the chromote that is already installed.
 
 ```yaml
@@ -51,6 +51,7 @@ It accepts the same values as the `version` argument of `local_chrome_version()`
 
 * A full version number, like `133.0.6943.141`, gives the most reproducible results.
   The action downloads it once and restores it from the cache on later runs.
+  GitHub removes cache entries that haven't been used in seven days, so you may occasionally see a fresh download, even with a pinned version.
 * A partial version, like `133`, uses the most recent release of that major version.
 * A label, like `latest-stable` (the default), `latest-beta`, or `latest`, follows Chrome's release channels.
   See `local_chrome_version()` for the full list.
@@ -77,15 +78,6 @@ The action has the following outputs:
 * `chrome-version`: the version of Chrome that the action installed.
 * `platform`: the Chrome for Testing platform, like `linux64` or `mac-arm64`.
 * `cache-hit`: `true` if the action restored Chrome from the cache.
-
-## How caching works
-
-The action caches the downloaded Chrome binary with [`actions/cache`](https://github.com/actions/cache).
-The cache key includes the platform, the binary, and the _resolved_ Chrome version.
-A pinned version is downloaded once and then restored on every later run.
-When you use `latest-stable`, a new Chrome release gets a new cache entry, and the action downloads the new version on the first run after the release.
-
-GitHub removes cache entries that haven't been used in seven days, so you may see an occasional download, even with a pinned version.
 
 ## Troubleshooting
 
