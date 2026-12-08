@@ -27,9 +27,9 @@ inputs:
     default: latest-stable
   binary:
     description: >-
-      Which binary to install: `chrome-headless-shell` (smaller, default) or
-      `chrome` (full Chrome for Testing).
-    default: chrome-headless-shell
+      Which binary to install: `chrome` (full Chrome for Testing, default) or
+      `chrome-headless-shell` (smaller).
+    default: chrome
   chromote-ref:
     description: >-
       Package reference to install chromote from, e.g. `rstudio/chromote@main`

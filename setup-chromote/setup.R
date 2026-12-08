@@ -81,7 +81,7 @@ cmd_install <- function() {
 
 cmd_detect <- function() {
   version <- input("VERSION", "latest-stable")
-  binary <- input("BINARY", "chrome-headless-shell")
+  binary <- input("BINARY", "chrome")
 
   set_output("cache-dir", cache_dir())
 
@@ -123,7 +123,7 @@ cmd_ensure <- function() {
   # Prefer the concrete version from `detect` so the downloaded version matches
   # the cache key, even if the "latest" label moves in between.
   version <- input("RESOLVED_VERSION", input("VERSION", "latest-stable"))
-  binary <- input("BINARY", "chrome-headless-shell")
+  binary <- input("BINARY", "chrome")
 
   path <- chromote::chrome_versions_add(version, binary)
   path <- normalizePath(path, winslash = "/", mustWork = TRUE)
