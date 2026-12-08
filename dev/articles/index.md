@@ -9,6 +9,8 @@
   usage](https://rstudio.github.io/chromote/dev/articles/sync-async.md):
 - [Choosing which Chrome-based browser to
   use](https://rstudio.github.io/chromote/dev/articles/which-chrome.md):
+- [Using chromote on GitHub
+  Actions](https://rstudio.github.io/chromote/dev/articles/github-actions.md):
 
 ### Examples
 

@@ -39,6 +39,11 @@
   (thanks [@king-of-poppk](https://github.com/king-of-poppk),
   [\#248](https://github.com/rstudio/chromote/issues/248))
 
+- New `rstudio/chromote/setup-chromote` GitHub Action installs chromote,
+  downloads and caches a specific version of Chrome (or `latest-stable`)
+  and sets `CHROMOTE_CHROME`. See
+  [`vignette("github-actions")`](https://rstudio.github.io/chromote/dev/articles/github-actions.md).
+
 ### Bug fixes
 
 - Chrome now uses a unique profile directory under R’s

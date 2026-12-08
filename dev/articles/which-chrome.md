@@ -127,6 +127,11 @@ functions:
 > executable yourself with the **Run** command (from the Start menu).
 > This typically resolves any lingering permissions issues.
 
+To use a specific version of Chrome in your continuous integration
+workflows, see
+[`vignette("github-actions")`](https://rstudio.github.io/chromote/dev/articles/github-actions.md),
+which describes the `setup-chromote` GitHub Action.
+
 ## Using a Chrome-based browser that you installed
 
 Chromote will look in specific places for the Chrome web browser,
