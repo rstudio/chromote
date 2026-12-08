@@ -20,7 +20,7 @@ action then uses the chromote that is already installed.
 steps:
   - uses: actions/checkout@v4
   - uses: r-lib/actions/setup-r@v2
-  - uses: rstudio/chromote/setup-chromote@v1
+  - uses: rstudio/chromote/setup-chromote@actions/v1
 ```
 
 With no inputs, the action installs the latest stable release of
@@ -37,7 +37,7 @@ same values as the `version` argument of
 [`local_chrome_version()`](https://rstudio.github.io/chromote/dev/reference/with_chrome_version.md):
 
 ``` yaml
-- uses: rstudio/chromote/setup-chromote@v1
+- uses: rstudio/chromote/setup-chromote@actions/v1
   with:
     chrome-version: 133.0.6943.141
 ```
@@ -82,6 +82,14 @@ The action has the following outputs:
 - `platform`: the Chrome for Testing platform, like `linux64` or
   `mac-arm64`.
 - `cache-hit`: `true` if the action restored Chrome from the cache.
+
+## Action versions
+
+The examples use the floating tag `actions/v1`, which always points at
+the latest version of the action. The action is versioned independently
+of the chromote package, whose releases use tags like `v0.5.1`. If the
+action ever changes in a backwards-incompatible way, it moves to a new
+major version, like `actions/v2`.
 
 ## Troubleshooting
 

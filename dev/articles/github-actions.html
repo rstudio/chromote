@@ -119,7 +119,7 @@ action then uses the chromote that is already installed.</p>
 <div class="sourceCode" id="cb1"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="fu">steps</span><span class="kw">:</span></span>
 <span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> actions/checkout@v4</span></span>
 <span id="cb1-3"><a href="#cb1-3" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> r-lib/actions/setup-r@v2</span></span>
-<span id="cb1-4"><a href="#cb1-4" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> rstudio/chromote/setup-chromote@v1</span></span></code></pre></div>
+<span id="cb1-4"><a href="#cb1-4" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> rstudio/chromote/setup-chromote@actions/v1</span></span></code></pre></div>
 <p>With no inputs, the action installs the latest stable release of
 <code>chrome-headless-shell</code>. The action sets the
 <code>CHROMOTE_CHROME</code> environment variable, so
@@ -133,7 +133,7 @@ browser in all later steps of the job.</p>
 <p>Use <code>chrome-version</code> to choose the version of Chrome. It
 accepts the same values as the <code>version</code> argument of
 <code><a href="../reference/with_chrome_version.html">local_chrome_version()</a></code>:</p>
-<div class="sourceCode" id="cb2"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a><span class="kw">-</span><span class="at"> </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> rstudio/chromote/setup-chromote@v1</span></span>
+<div class="sourceCode" id="cb2"><pre class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a><span class="kw">-</span><span class="at"> </span><span class="fu">uses</span><span class="kw">:</span><span class="at"> rstudio/chromote/setup-chromote@actions/v1</span></span>
 <span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a><span class="at">  </span><span class="fu">with</span><span class="kw">:</span></span>
 <span id="cb2-3"><a href="#cb2-3" tabindex="-1"></a><span class="at">    </span><span class="fu">chrome-version</span><span class="kw">:</span><span class="at"> </span><span class="fl">133.0.6943.141</span></span></code></pre></div>
 <ul>
@@ -224,6 +224,16 @@ installed.</li>
 <code>cache-hit</code>: <code>true</code> if the action restored
 Chrome from the cache.</li>
 </ul>
+</div>
+<div class="section level2">
+<h2 id="action-versions">Action versions<a class="anchor" aria-label="anchor" href="#action-versions"></a>
+</h2>
+<p>The examples use the floating tag <code>actions/v1</code>, which
+always points at the latest version of the action. The action is
+versioned independently of the chromote package, whose releases use tags
+like <code>v0.5.1</code>. If the action ever changes in a
+backwards-incompatible way, it moves to a new major version, like
+<code>actions/v2</code>.</p>
 </div>
 <div class="section level2">
 <h2 id="troubleshooting">Troubleshooting<a class="anchor" aria-label="anchor" href="#troubleshooting"></a>
