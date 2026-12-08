@@ -33,11 +33,15 @@ test_that("cgroup membership indicates a container (cgroup v1 signals)", {
   expect_false(cgroup_indicates_container("0::/"))
 
   expect_true(cgroup_indicates_container("12:pids:/docker/abc123"))
-  expect_true(cgroup_indicates_container("1:name=systemd:/kubepods/burstable/podxyz"))
+  expect_true(cgroup_indicates_container(
+    "1:name=systemd:/kubepods/burstable/podxyz"
+  ))
   expect_true(cgroup_indicates_container("0::/libpod-abc.scope"))
   expect_true(cgroup_indicates_container("6:cpu:/lxc/abc"))
   expect_false(cgroup_indicates_container(character()))
-  expect_false(cgroup_indicates_container("12:pids:/user.slice/user-1000.slice"))
+  expect_false(cgroup_indicates_container(
+    "12:pids:/user.slice/user-1000.slice"
+  ))
 })
 
 test_that("mountinfo indicates a container", {
