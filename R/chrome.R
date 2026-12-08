@@ -478,6 +478,35 @@ browser_launch_advice <- function(path) {
   )
 }
 
+# Chrome reports these errors when it cannot create its sandbox, e.g. when
+# running as root in a container without --no-sandbox, or when the kernel or
+# seccomp profile blocks the user namespace sandbox. Whatever container
+# detection missed, the browser's own error message is the ground truth.
+chrome_sandbox_error_patterns <- c(
+  "No usable sandbox!",
+  "Running as root without --no-sandbox",
+  "Failed to move to new namespace",
+  "crbug.com/312537",
+  "crbug.com/638180"
+)
+
+chrome_sandbox_advice <- function(error_logs = "") {
+  matches <- vapply(
+    chrome_sandbox_error_patterns,
+    grepl,
+    logical(1),
+    x = error_logs,
+    fixed = TRUE
+  )
+  if (!any(matches)) {
+    return(NULL)
+  }
+
+  paste0(
+    "Chrome could not start its sandbox. Try adding --no-sandbox to the browser arguments with set_chrome_args(), or run Chrome as a non-root user in an environment that allows user namespaces."
+  )
+}
+
 launch_chrome <- function(path = find_chrome(), args = get_chrome_args()) {
   if (is.null(path)) {
     stop("Invalid path to Chrome")
@@ -573,6 +602,9 @@ launch_chrome_impl <- function(path, args, port) {
           "Chrome does not appear to be runnable on your system. "
         },
         "Try `chromote_info()` to check and verify your settings. ",
+        if (!is.null(sandbox_advice <- chrome_sandbox_advice(error_logs))) {
+          paste0("\n\n", sandbox_advice)
+        },
         if (nzchar(error_logs)) {
           sprintf(
             "\nLog file: %s\nError:\n%s",

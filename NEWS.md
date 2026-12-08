@@ -22,6 +22,10 @@
 
 * Chrome process-creation failures now stop immediately and preserve the original error, instead of being reported as unavailable ports. Existing generic startup retries are unchanged. (#242)
 
+* Chrome is now launched with `--no-sandbox` when running as root or inside any OCI-style container (Docker, Podman, containerd/Kubernetes, LXC, ...), not only Docker. Container detection no longer relies on Docker-specific markers or cgroup v1 membership, which is invisible on modern cgroup v2 hosts, e.g. Posit Connect Cloud. When Chrome fails to launch because it could not start its sandbox, the error now suggests adding `--no-sandbox`. (#235)
+
+* On Linux, `--disable-dev-shm-usage` is now always added, matching Puppeteer and Playwright, instead of only on CI or inside Docker. `/dev/shm` is routinely too small in containers of any runtime, and the cost is only some extra I/O in `/tmp`.
+
 # chromote 0.5.1
 
 ## New features

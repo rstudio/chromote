@@ -41,13 +41,14 @@ appropriate):
 \item \href{https://peter.sh/experiments/chromium-command-line-switches/#no-sandbox}{\code{"--no-sandbox"}}
 \itemize{
 \item Only added when \code{CI} system environment variable is set, when the
-user on a Linux system is not set, or when executing inside a Docker container.
+user on a Linux system is not set, when running as root, or when executing
+inside a container (Docker, Podman, containerd/Kubernetes, LXC, ...).
 \item Disables the sandbox for all process types that are normally sandboxed. Meant to be used as a browser-level switch for testing purposes only
 }
 \item \href{https://peter.sh/experiments/chromium-command-line-switches/#disable-dev-shm-usage}{\code{"--disable-dev-shm-usage"}}
 \itemize{
-\item Only added when \code{CI} system environment variable is set or when inside a docker instance.
-\item The \verb{/dev/shm} partition is too small in certain VM environments, causing Chrome to fail or crash.
+\item Added on Linux, or when \code{CI} system environment variable is set.
+\item The \verb{/dev/shm} partition is too small in certain VM and container environments, causing Chrome to fail or crash.
 }
 \item \href{https://peter.sh/experiments/chromium-command-line-switches/#force-color-profile}{\code{"--force-color-profile=srgb"}}
 \itemize{
