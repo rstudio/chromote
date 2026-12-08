@@ -1,10 +1,23 @@
 min_chrome_arg_length <- 3 + is_inside_ci() + is_windows()
 
+local_sandbox_policy <- function(value = "auto", .env = parent.frame()) {
+  withr::local_options(
+    chromote.disable_sandbox = value,
+    .local_envir = .env
+  )
+  withr::local_envvar(
+    CHROMOTE_DISABLE_SANDBOX = NULL,
+    .local_envir = .env
+  )
+}
+
 test_that("default args are retrieved", {
+  local_sandbox_policy()
   expect_gte(length(default_chrome_args()), min_chrome_arg_length)
 })
 
 test_that("default args can be reset", {
+  local_sandbox_policy()
   # safety
   cur_args <- get_chrome_args()
   on.exit(
@@ -34,6 +47,7 @@ test_that("default args can be reset", {
 })
 
 test_that("default args can be overwritten", {
+  local_sandbox_policy()
   # safety
   cur_args <- get_chrome_args()
   on.exit(
@@ -52,6 +66,7 @@ test_that("default args can be overwritten", {
 })
 
 test_that("type checking", {
+  local_sandbox_policy()
   # safety
   cur_args <- get_chrome_args()
   on.exit(
@@ -74,6 +89,7 @@ local_flag_conditions <- function(
   missing_user = FALSE,
   container = FALSE
 ) {
+  local_sandbox_policy(.env = parent.frame())
   local_mocked_bindings(
     is_inside_ci = function() ci,
     is_windows = function() windows,
@@ -112,4 +128,93 @@ test_that("--disable-dev-shm-usage is added on Linux and on CI", {
 
   local_flag_conditions(linux = FALSE, ci = TRUE)
   expect_contains(default_chrome_args(), "--disable-dev-shm-usage")
+})
+
+test_that("sandbox policy overrides automatic detection", {
+  local_flag_conditions(
+    ci = TRUE,
+    root = TRUE,
+    missing_user = TRUE,
+    container = TRUE
+  )
+  withr::local_options(chromote.disable_sandbox = "never")
+  expect_false("--no-sandbox" %in% default_chrome_args())
+
+  local_flag_conditions()
+  withr::local_options(chromote.disable_sandbox = "always")
+  expect_contains(default_chrome_args(), "--no-sandbox")
+})
+
+test_that("explicit sandbox policies skip automatic detection", {
+  local_sandbox_policy("never")
+  local_mocked_bindings(
+    # CI is also consulted independently for --disable-dev-shm-usage.
+    is_inside_ci = function() FALSE,
+    is_missing_linux_user = function() {
+      stop("missing-user detection was called")
+    },
+    is_root_user = function() stop("root detection was called"),
+    is_inside_container = function() stop("container detection was called"),
+    .package = "chromote",
+    .env = parent.frame()
+  )
+
+  expect_false("--no-sandbox" %in% default_chrome_args())
+
+  withr::local_options(chromote.disable_sandbox = "always")
+  expect_contains(default_chrome_args(), "--no-sandbox")
+})
+
+test_that("sandbox policy accepts canonical values and boolean aliases", {
+  expect_identical(normalize_chrome_disable_sandbox("auto"), "auto")
+  expect_identical(normalize_chrome_disable_sandbox("never"), "never")
+  expect_identical(normalize_chrome_disable_sandbox("always"), "always")
+
+  for (value in c("0", "no", "false", " NO ", "FALSE")) {
+    expect_identical(normalize_chrome_disable_sandbox(value), "never")
+  }
+  for (value in c("1", "yes", "true", " YES ", "TRUE")) {
+    expect_identical(normalize_chrome_disable_sandbox(value), "always")
+  }
+
+  expect_identical(normalize_chrome_disable_sandbox(FALSE), "never")
+  expect_identical(normalize_chrome_disable_sandbox(TRUE), "always")
+})
+
+test_that("sandbox policy option takes precedence over its environment variable", {
+  local_sandbox_policy(NULL)
+  expect_identical(chrome_disable_sandbox(), "auto")
+
+  withr::local_envvar(CHROMOTE_DISABLE_SANDBOX = "always")
+  expect_identical(chrome_disable_sandbox(), "always")
+
+  withr::local_options(chromote.disable_sandbox = "never")
+  expect_identical(chrome_disable_sandbox(), "never")
+
+  withr::local_options(chromote.disable_sandbox = NULL)
+  expect_identical(chrome_disable_sandbox(), "always")
+})
+
+test_that("invalid sandbox policies fail with a configuration error", {
+  for (value in list(
+    "sometimes",
+    "",
+    NA_character_,
+    NA,
+    0,
+    1,
+    c("auto", "never")
+  )) {
+    expect_error(
+      normalize_chrome_disable_sandbox(value),
+      "Invalid value for.*chromote.disable_sandbox"
+    )
+  }
+
+  local_sandbox_policy(NULL)
+  withr::local_envvar(CHROMOTE_DISABLE_SANDBOX = "sometimes")
+  expect_error(
+    chrome_disable_sandbox(),
+    "Invalid value for.*CHROMOTE_DISABLE_SANDBOX"
+  )
 })

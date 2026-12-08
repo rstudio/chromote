@@ -40,10 +40,20 @@ appropriate):
 }
 \item \href{https://peter.sh/experiments/chromium-command-line-switches/#no-sandbox}{\code{"--no-sandbox"}}
 \itemize{
-\item Only added when \code{CI} system environment variable is set, when the
-user on a Linux system is not set, when running as root, or when executing
-inside a container (Docker, Podman, containerd/Kubernetes, LXC, ...).
-\item Disables the sandbox for all process types that are normally sandboxed. Meant to be used as a browser-level switch for testing purposes only
+\item When \code{chromote.disable_sandbox} is \code{"auto"} (the default), added when
+the \code{CI} system environment variable is set, when the user on a Linux
+system is not set, when running as root, or when executing inside a
+container (Docker, Podman, containerd/Kubernetes, LXC, ...).
+\item Container detection is a reliability heuristic, not a test of whether
+Chrome's sandbox can work. Set \code{chromote.disable_sandbox = "never"} or
+\code{CHROMOTE_DISABLE_SANDBOX=never} before launching Chrome to skip these
+checks and keep the sandbox enabled. Use \code{"always"} to add the flag
+without detection. See \link{chromote-options}.
+\item Disables the sandbox for all process types that are normally sandboxed,
+reducing protection when rendering untrusted content. Meant to be used
+as a browser-level switch for testing purposes only.
+\item Arguments supplied with \code{\link[=set_chrome_args]{set_chrome_args()}} or \code{Chrome$new(args = ...)}
+take precedence over this automatic behavior.
 }
 \item \href{https://peter.sh/experiments/chromium-command-line-switches/#disable-dev-shm-usage}{\code{"--disable-dev-shm-usage"}}
 \itemize{

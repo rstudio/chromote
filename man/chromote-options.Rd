@@ -17,6 +17,16 @@ attempt to find and use the system installation of Chrome.
 Headless mode for Chrome. Can be \code{"old"} or \code{"new"}. See
 \href{https://developer.chrome.com/docs/chromium/new-headless}{Chrome Headless mode}
 for more details.
+\item \code{chromote.disable_sandbox}, \code{CHROMOTE_DISABLE_SANDBOX} \cr
+Controls whether chromote adds \code{--no-sandbox} to the default Chrome
+arguments. \code{"auto"} (the default) detects environments where Chrome's
+sandbox may not work; \code{"never"} skips these checks and never adds the flag;
+and \code{"always"} skips these checks and always adds it. Explicit arguments
+supplied with \code{\link[=set_chrome_args]{set_chrome_args()}} or \code{Chrome$new(args = ...)} are unaffected.
+The R option also accepts \code{TRUE} and \code{FALSE}, equivalent to \code{"always"} and
+\code{"never"}. Both settings accept the case-insensitive string aliases
+\code{"1"}, \code{"yes"}, and \code{"true"} for \code{"always"}, and \code{"0"}, \code{"no"}, and
+\code{"false"} for \code{"never"}.
 \item \code{chromote.timeout} \cr
 Default timeout (in seconds) for \pkg{chromote} operations. Used as the
 fallback for the scoped timeout options below when they are not set.

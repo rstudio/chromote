@@ -744,6 +744,52 @@ effective_user <- function() {
   Sys.info()[["effective_user"]]
 }
 
+chrome_disable_sandbox <- function() {
+  option <- getOption("chromote.disable_sandbox")
+  if (!is.null(option)) {
+    return(normalize_chrome_disable_sandbox(option))
+  }
+
+  env <- Sys.getenv("CHROMOTE_DISABLE_SANDBOX", unset = "")
+  if (!nzchar(env)) {
+    return("auto")
+  }
+  normalize_chrome_disable_sandbox(env, "CHROMOTE_DISABLE_SANDBOX")
+}
+
+normalize_chrome_disable_sandbox <- function(
+  value,
+  source = "chromote.disable_sandbox"
+) {
+  if (is.logical(value) && length(value) == 1 && !is.na(value)) {
+    return(if (value) "always" else "never")
+  }
+
+  if (is.character(value) && length(value) == 1 && !is.na(value)) {
+    value <- tolower(trimws(value))
+    normalized <- switch(
+      value,
+      auto = "auto",
+      never = "never",
+      `0` = "never",
+      no = "never",
+      false = "never",
+      always = "always",
+      `1` = "always",
+      yes = "always",
+      true = "always"
+    )
+    if (!is.null(normalized)) {
+      return(normalized)
+    }
+  }
+
+  cli::cli_abort(c(
+    "Invalid value for {.code {source}}.",
+    "i" = "Use {.val auto}, {.val never}, or {.val always}; or a boolean alias: {.val TRUE}/{.val FALSE}, {.val 1}/{.val 0}, {.val yes}/{.val no}, or {.val true}/{.val false}."
+  ))
+}
+
 # This is a _fast_ function. Do not cache it.
 is_inside_ci <- function() {
   !identical(Sys.getenv("CI", unset = ""), "")
@@ -774,10 +820,20 @@ is_missing_linux_user <- cache_value(function() {
 #'     (if not, check runs on GHA never terminate).
 #'   * Disables GPU hardware acceleration. If software renderer is not in place, then the GPU process won't launch.
 #' * [`"--no-sandbox"`](https://peter.sh/experiments/chromium-command-line-switches/#no-sandbox)
-#'   * Only added when `CI` system environment variable is set, when the
-#'     user on a Linux system is not set, when running as root, or when executing
-#'     inside a container (Docker, Podman, containerd/Kubernetes, LXC, ...).
-#'   * Disables the sandbox for all process types that are normally sandboxed. Meant to be used as a browser-level switch for testing purposes only
+#'   * When `chromote.disable_sandbox` is `"auto"` (the default), added when
+#'     the `CI` system environment variable is set, when the user on a Linux
+#'     system is not set, when running as root, or when executing inside a
+#'     container (Docker, Podman, containerd/Kubernetes, LXC, ...).
+#'   * Container detection is a reliability heuristic, not a test of whether
+#'     Chrome's sandbox can work. Set `chromote.disable_sandbox = "never"` or
+#'     `CHROMOTE_DISABLE_SANDBOX=never` before launching Chrome to skip these
+#'     checks and keep the sandbox enabled. Use `"always"` to add the flag
+#'     without detection. See [chromote-options].
+#'   * Disables the sandbox for all process types that are normally sandboxed,
+#'     reducing protection when rendering untrusted content. Meant to be used
+#'     as a browser-level switch for testing purposes only.
+#'   * Arguments supplied with [set_chrome_args()] or `Chrome$new(args = ...)`
+#'     take precedence over this automatic behavior.
 #' * [`"--disable-dev-shm-usage"`](https://peter.sh/experiments/chromium-command-line-switches/#disable-dev-shm-usage)
 #'   * Added on Linux, or when `CI` system environment variable is set.
 #'   * The `/dev/shm` partition is too small in certain VM and container environments, causing Chrome to fail or crash.
@@ -799,6 +855,8 @@ is_missing_linux_user <- cache_value(function() {
 #'   information.
 #' @export
 default_chrome_args <- function() {
+  disable_sandbox <- chrome_disable_sandbox()
+
   c(
     # Empirically, appears to be needed for check runs to terminate on GHA
     if (is_windows()) "--disable-gpu",
@@ -806,10 +864,12 @@ default_chrome_args <- function() {
     # > Note: --no-sandbox is not needed if you properly setup a user in the container.
     # https://developers.google.com/web/updates/2017/04/headless-chrome
     if (
-      is_inside_ci() ||
-        is_missing_linux_user() ||
-        is_root_user() ||
-        is_inside_container()
+      disable_sandbox == "always" ||
+        (disable_sandbox == "auto" &&
+          (is_inside_ci() ||
+            is_missing_linux_user() ||
+            is_root_user() ||
+            is_inside_container()))
     ) {
       "--no-sandbox"
     },
