@@ -18,7 +18,17 @@
 #'   [Chrome Headless mode](https://developer.chrome.com/docs/chromium/new-headless)
 #'   for more details.
 #' * `chromote.timeout` \cr
-#'   Timeout (in seconds) for Chrome to launch or connect. Default is `10`.
+#'   Default timeout (in seconds) for \pkg{chromote} operations. Used as the
+#'   fallback for the scoped timeout options below when they are not set.
+#'   Default is `10`.
+#' * `chromote.timeout.connect` \cr
+#'   Timeout (in seconds) for Chrome to launch or connect. Falls back to
+#'   `chromote.timeout` when unset. Default is `10`.
+#' * `chromote.timeout.command` \cr
+#'   Timeout (in seconds) for Chrome DevTools Protocol commands, used to
+#'   initialize the `default_timeout` field of a new [Chromote] object (and
+#'   inherited by its `ChromoteSession`s). Falls back to `chromote.timeout`
+#'   when unset. Default is `10`.
 #' * `chromote.launch.echo_cmd` \cr
 #'   Echo the command used to launch Chrome to the console for debugging.
 #'   Default is `FALSE`.
