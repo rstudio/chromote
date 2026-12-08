@@ -11,7 +11,7 @@ test_that("container marker files are detected", {
     path <- file.path(root, marker)
     dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
     file.create(path)
-    expect_true(has_container_marker_file(root = root))
+    expect_true(has_container_marker_file(root = root), label = marker)
     unlink(path)
   }
 })
