@@ -15,3 +15,4 @@
 ^\.vscode$
 ^[\.]?air\.toml$
 ^LICENSE\.md$
+^setup-chromote$

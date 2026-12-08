@@ -1,0 +1,93 @@
+# Tests the setup-chromote composite action (./setup-chromote) on each OS,
+# both with the development version of chromote and with the CRAN release
+# (which exercises the legacy cache flow).
+on:
+  push:
+    branches: [main]
+    paths: ['setup-chromote/**', '.github/workflows/test-setup-chromote.yaml', 'R/manage.R']
+  pull_request:
+    paths: ['setup-chromote/**', '.github/workflows/test-setup-chromote.yaml', 'R/manage.R']
+  schedule:
+    - cron: '0 8 * * 1' # every monday, to catch new Chrome dependencies
+  workflow_dispatch:
+
+name: test-setup-chromote
+
+env:
+  PINNED_VERSION: '133.0.6943.141'
+
+jobs:
+  check:
+    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.os }} / ${{ matrix.chromote }} / ${{ matrix.binary }} / ${{ matrix.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        chromote: [dev, cran]
+        binary: [chrome-headless-shell]
+        version: [latest-stable, pinned]
+        include:
+          - { os: ubuntu-latest, chromote: dev, binary: chrome, version: pinned }
+          - { os: ubuntu-22.04, chromote: dev, binary: chrome-headless-shell, version: latest-stable }
+          - { os: ubuntu-24.04, chromote: dev, binary: chrome, version: latest-stable }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+
+      - id: chrome
+        uses: ./setup-chromote
+        with:
+          chrome-version: ${{ matrix.version == 'pinned' && env.PINNED_VERSION || matrix.version }}
+          binary: ${{ matrix.binary }}
+          chromote-ref: ${{ matrix.chromote == 'dev' && 'local::.' || '' }}
+
+      - name: Check outputs and environment
+        shell: bash
+        env:
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+          CHROME_VERSION: ${{ steps.chrome.outputs.chrome-version }}
+        run: |
+          test -n "$CHROME_PATH"
+          test -n "$CHROME_VERSION"
+          test "$CHROMOTE_CHROME" = "$CHROME_PATH"
+          if [ "${{ matrix.version }}" = "pinned" ]; then
+            test "$CHROME_VERSION" = "$PINNED_VERSION"
+          fi
+
+      - name: Take a screenshot with chromote
+        shell: Rscript {0}
+        run: |
+          library(chromote)
+          b <- ChromoteSession$new()
+          b$Page$navigate("https://www.r-project.org")
+          b$screenshot(tempfile(fileext = ".png"))
+          stopifnot(identical(find_chrome(), Sys.getenv("CHROMOTE_CHROME")))
+
+  # Runs after `check` has saved its caches: pinned versions must now be restored
+  check-cache:
+    needs: check
+    runs-on: ${{ matrix.os }}
+    name: cache / ${{ matrix.os }} / ${{ matrix.chromote }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        chromote: [dev, cran]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+
+      - id: chrome
+        uses: ./setup-chromote
+        with:
+          chrome-version: ${{ env.PINNED_VERSION }}
+          chromote-ref: ${{ matrix.chromote == 'dev' && 'local::.' || '' }}
+
+      - name: Expect a cache hit
+        shell: bash
+        run: test "${{ steps.chrome.outputs.cache-hit }}" = "true"
