@@ -25,6 +25,12 @@
   included for backward compatibility.
   ([\#247](https://github.com/rstudio/chromote/issues/247))
 
+- [`chrome_versions_add()`](https://rstudio.github.io/chromote/dev/reference/chrome_versions.md)
+  and related functions now support `linux-arm64` (AArch64) systems,
+  following the release of Chrome for Testing builds for Linux ARM64.
+  (thanks [@king-of-poppk](https://github.com/king-of-poppk),
+  [\#248](https://github.com/rstudio/chromote/issues/248))
+
 ### Bug fixes
 
 - Chrome now uses a unique profile directory under R’s
