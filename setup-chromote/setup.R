@@ -142,10 +142,6 @@ cmd_ensure <- function() {
   set_output("chrome-path", path)
   set_output("chrome-version", resolved_version)
   set_output("platform", platform)
-  set_output(
-    "cache-key",
-    paste("chromote-chrome", platform, binary, resolved_version, sep = "-")
-  )
 }
 
 cmd_prune <- function() {
