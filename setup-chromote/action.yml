@@ -1,0 +1,156 @@
+name: Set up chromote and Chrome
+description: >-
+  Installs chromote (if needed), downloads a Chrome for Testing binary,
+  caches it, and sets CHROMOTE_CHROME so that chromote uses it. Run after
+  r-lib/actions/setup-r.
+author: Posit Software, PBC
+
+inputs:
+  chrome-version:
+    description: >-
+      Chrome version to use: a full version such as `133.0.6943.141`, a partial
+      version such as `133`, or a label such as `latest-stable`, `latest-beta`
+      or `latest`. See `?chromote::local_chrome_version` for all options.
+    default: latest-stable
+  binary:
+    description: >-
+      Which binary to install: `chrome-headless-shell` (smaller, default) or
+      `chrome` (full Chrome for Testing).
+    default: chrome-headless-shell
+  chromote-ref:
+    description: >-
+      Package reference to install chromote from, e.g. `rstudio/chromote@main`
+      or `local::.`, using the syntax described at
+      https://r-lib.github.io/pkgdepends/#package-references. By default
+      chromote is installed from CRAN, unless it is already installed.
+    default: ''
+  install-deps:
+    description: >-
+      On Linux, install system libraries that the Chrome binary needs, but
+      only if it can't find them. Set to `false` to skip this.
+    default: 'true'
+  cache:
+    description: Cache the downloaded Chrome binary between workflow runs.
+    default: 'true'
+
+outputs:
+  chrome-path:
+    description: Path to the Chrome binary, also set as `CHROMOTE_CHROME`.
+    value: ${{ steps.ensure.outputs.chrome-path }}
+  chrome-version:
+    description: The resolved Chrome version.
+    value: ${{ steps.ensure.outputs.chrome-version }}
+  platform:
+    description: The Chrome for Testing platform, e.g. `linux64` or `mac-arm64`.
+    value: ${{ steps.ensure.outputs.platform }}
+  cache-hit:
+    description: '`true` if Chrome was restored from the cache, otherwise `false`.'
+    value: ${{ steps.finalize.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install chromote
+      shell: bash
+      env:
+        CHROMOTE_ACTION_REF: ${{ inputs.chromote-ref }}
+      run: Rscript "$GITHUB_ACTION_PATH/setup.R" install
+
+    - name: Resolve Chrome version
+      id: detect
+      shell: bash
+      env:
+        CHROMOTE_ACTION_VERSION: ${{ inputs.chrome-version }}
+        CHROMOTE_ACTION_BINARY: ${{ inputs.binary }}
+      run: Rscript "$GITHUB_ACTION_PATH/setup.R" detect
+
+    # chromote versions with chrome_versions_resolve(): the exact version is
+    # known up front, so a single cache step can be used.
+    - name: Cache Chrome
+      id: cache
+      if: inputs.cache != 'false' && steps.detect.outputs.resolve == 'true'
+      uses: actions/cache@v4
+      with:
+        path: ${{ steps.detect.outputs.cache-dir }}/chrome/${{ steps.detect.outputs.version }}
+        key: ${{ steps.detect.outputs.cache-key }}
+
+    # TODO(remove after chrome_versions_resolve() has been on CRAN for a year):
+    # older chromote versions can't resolve the version before downloading, so
+    # restore the most recent cache entry by prefix, download if needed, and
+    # save under the key of the version actually used.
+    - name: Restore Chrome cache (legacy)
+      id: restore
+      if: inputs.cache != 'false' && steps.detect.outputs.resolve != 'true'
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ steps.detect.outputs.cache-dir }}/chrome
+        # Saved keys are `<prefix>-<resolved version>`. An exact match works for
+        # fully-specified versions. Otherwise restore the newest entry that
+        # starts with the requested version (e.g. `133`), then the newest of
+        # any version (e.g. for `latest-stable`). `ensure` downloads if the
+        # restored version isn't the one needed.
+        key: chromote-chrome-${{ runner.os }}-${{ runner.arch }}-${{ inputs.binary }}-${{ inputs.chrome-version }}
+        restore-keys: |
+          chromote-chrome-${{ runner.os }}-${{ runner.arch }}-${{ inputs.binary }}-${{ inputs.chrome-version }}
+          chromote-chrome-${{ runner.os }}-${{ runner.arch }}-${{ inputs.binary }}-
+
+    - name: Ensure Chrome is installed
+      id: ensure
+      shell: bash
+      env:
+        CHROMOTE_ACTION_VERSION: ${{ inputs.chrome-version }}
+        CHROMOTE_ACTION_RESOLVED_VERSION: ${{ steps.detect.outputs.version }}
+        CHROMOTE_ACTION_BINARY: ${{ inputs.binary }}
+      run: Rscript "$GITHUB_ACTION_PATH/setup.R" ensure
+
+    - name: Install Chrome system dependencies
+      if: runner.os == 'Linux' && inputs.install-deps != 'false'
+      shell: bash
+      env:
+        CHROME_PATH: ${{ steps.ensure.outputs.chrome-path }}
+      run: '"$GITHUB_ACTION_PATH/install-linux-deps.sh" "$CHROME_PATH"'
+
+    # TODO(remove after chrome_versions_resolve() has been on CRAN for a year)
+    - name: Compute Chrome cache key (legacy)
+      id: legacy-key
+      if: inputs.cache != 'false' && steps.detect.outputs.resolve != 'true'
+      shell: bash
+      env:
+        KEY_PREFIX: chromote-chrome-${{ runner.os }}-${{ runner.arch }}-${{ inputs.binary }}
+        CHROME_VERSION: ${{ steps.ensure.outputs.chrome-version }}
+      run: echo "key=$KEY_PREFIX-$CHROME_VERSION" >> "$GITHUB_OUTPUT"
+
+    # TODO(remove after chrome_versions_resolve() has been on CRAN for a year)
+    - name: Prune Chrome cache (legacy)
+      if: inputs.cache != 'false' && steps.detect.outputs.resolve != 'true'
+      shell: bash
+      env:
+        CHROMOTE_ACTION_RESOLVED_VERSION: ${{ steps.ensure.outputs.chrome-version }}
+      run: Rscript "$GITHUB_ACTION_PATH/setup.R" prune
+
+    # TODO(remove after chrome_versions_resolve() has been on CRAN for a year)
+    - name: Save Chrome cache (legacy)
+      if: >-
+        inputs.cache != 'false' && steps.detect.outputs.resolve != 'true' &&
+        steps.restore.outputs.cache-matched-key != steps.legacy-key.outputs.key
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ steps.detect.outputs.cache-dir }}/chrome
+        key: ${{ steps.legacy-key.outputs.key }}
+
+    - name: Report cache status
+      id: finalize
+      shell: bash
+      env:
+        CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
+        RESTORED_KEY: ${{ steps.restore.outputs.cache-matched-key }}
+        EXPECTED_KEY: ${{ steps.legacy-key.outputs.key }}
+      run: |
+        hit=false
+        if [ "$CACHE_HIT" = "true" ]; then hit=true; fi
+        if [ -n "$RESTORED_KEY" ] && [ "$RESTORED_KEY" = "$EXPECTED_KEY" ]; then hit=true; fi
+        echo "cache-hit=$hit" >> "$GITHUB_OUTPUT"
+
+    - name: Show chromote info
+      shell: bash
+      run: Rscript -e 'print(chromote::chromote_info())'

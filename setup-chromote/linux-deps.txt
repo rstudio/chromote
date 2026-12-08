@@ -1,0 +1,26 @@
+# System packages installed by install-linux-deps.sh when the Chrome binary
+# has unresolved shared libraries. One Debian/Ubuntu package per line.
+#
+# Maintenance: this list is only used as a fallback. The script first checks
+# `ldd` on the downloaded binary and installs nothing if every library resolves.
+# If Chrome starts needing a new library, the script fails and prints the
+# missing library names; add the package that provides it here. The
+# test-setup-chromote workflow runs weekly against `latest-stable`, so that
+# failure shows up in CI before users see it.
+#
+# Names ending in `t64` on Ubuntu 24.04 are handled automatically: list the
+# classic name (e.g. libasound2).
+libnss3
+libatk1.0-0
+libatk-bridge2.0-0
+libcups2
+libdrm2
+libxkbcommon0
+libxcomposite1
+libxdamage1
+libxfixes3
+libxrandr2
+libgbm1
+libpango-1.0-0
+libcairo2
+libasound2
