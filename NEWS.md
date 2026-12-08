@@ -10,6 +10,8 @@
 
 ## Bug fixes
 
+* `chrome_versions_add()` and related functions now support `linux-arm64` (AArch64) systems, following the release of Chrome for Testing builds for Linux ARM64. (#237)
+
 * Chrome now uses a unique profile directory under R's `tempdir()` unless `--user-data-dir` is supplied. This ensures that R removes these profiles on normal session exit, even if Chrome was forcibly stopped, instead of leaving them in Chrome's headless profile directory. (#239)
 
 * Launching a browser that relaunched itself, e.g. Microsoft Edge on Windows, now stops immediately with a clear error suggesting `--edge-skip-compat-layer-relaunch` for Edge, instead of retrying every port and reporting "Cannot find an available port" (#243).

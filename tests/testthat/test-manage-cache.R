@@ -8,7 +8,7 @@ local_chrome_cache <- function(root, download = NULL, env = parent.frame()) {
     version = test_version,
     revision = "1",
     binary = "chrome",
-    platform = c("linux64", "win64", "mac-arm64"),
+    platform = c("linux64", "linux-arm64", "win64", "mac-arm64"),
     url = "https://example.invalid/chrome.zip"
   )
 
@@ -45,6 +45,21 @@ write_fake_zip <- function(zip_path, entries) {
   zip::zip(zip_path, files = names(entries), root = src, mode = "mirror")
   invisible(zip_path)
 }
+
+test_that("chrome_versions_add() installs for linux-arm64", {
+  root <- withr::local_tempdir()
+  local_chrome_cache(root, download = function(url, path) {
+    write_fake_zip(path, c("chrome-linux-arm64/chrome" = "fake chrome"))
+  })
+
+  result <- install_chrome(platform = "linux-arm64")
+  vdir <- file.path(root, "chrome", test_version)
+  expect_equal(
+    result$path,
+    file.path(vdir, "chrome-linux-arm64", "chrome")
+  )
+  expect_true(file.exists(file.path(vdir, "chrome-linux-arm64", "chrome")))
+})
 
 # Asserts a rejected cache entry: the error reason, that the entry is left in
 # place, and that recovery guidance includes an exact unlink() of `dir`. Remove
