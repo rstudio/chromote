@@ -34,12 +34,22 @@ test_that("relative executable paths are defined for every platform", {
 
   for (platform in chrome_platforms) {
     exe <- chrome_relative_exe("chrome", platform)
-    expect_equal(chrome_platform_dir("chrome", platform), expected_dirs[expected_dirs == paste0("chrome-", platform)])
+    expect_equal(
+      chrome_platform_dir("chrome", platform),
+      expected_dirs[expected_dirs == paste0("chrome-", platform)]
+    )
 
     if (platform %in% c("mac-x64", "mac-arm64")) {
-      expect_match(exe, "Google Chrome for Testing.app/Contents/MacOS", fixed = TRUE)
+      expect_match(
+        exe,
+        "Google Chrome for Testing.app/Contents/MacOS",
+        fixed = TRUE
+      )
     } else {
-      expect_equal(basename(exe), switch(platform, win32 = , win64 = "chrome.exe", "chrome"))
+      expect_equal(
+        basename(exe),
+        switch(platform, win32 = , win64 = "chrome.exe", "chrome")
+      )
     }
   }
 
