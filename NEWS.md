@@ -8,9 +8,9 @@
 
 * All errors signaled by chromote now inherit from `chromote_error`, and each has a `chromote_error_<name>` class. The previous classes (`error_no_available_port`, `error_stop_port_search`, `error_browser_relaunch` and `error_chrome_invalid_binary`) are still included for backward compatibility. (#247)
 
-## Bug fixes
-
 * `chrome_versions_add()` and related functions now support `linux-arm64` (AArch64) systems, following the release of Chrome for Testing builds for Linux ARM64. (thanks @king-of-poppk, #248)
+
+## Bug fixes
 
 * Chrome now uses a unique profile directory under R's `tempdir()` unless `--user-data-dir` is supplied. This ensures that R removes these profiles on normal session exit, even if Chrome was forcibly stopped, instead of leaving them in Chrome's headless profile directory. (#239)
 
