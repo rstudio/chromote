@@ -104,6 +104,8 @@ Finally, you can manage Chrome binaries directly with three helper functions:
 > Then, try running this executable yourself with the **Run** command (from the Start menu).
 > This typically resolves any lingering permissions issues.
 
+To use a specific version of Chrome in your continuous integration workflows, see `vignette("github-actions")`, which describes the `setup-chromote` GitHub Action.
+
 
 ## Using a Chrome-based browser that you installed
 

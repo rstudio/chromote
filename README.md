@@ -69,6 +69,8 @@ Learn more about using and programming with chromote:
   usage](https://rstudio.github.io/chromote/articles/sync-async.html)
 - [Choosing which Chrome-based browser to
   use](https://rstudio.github.io/chromote/articles/which-chrome.html)
+- [Using chromote on GitHub
+  Actions](https://rstudio.github.io/chromote/articles/github-actions.html)
 
 ## Installation
 
