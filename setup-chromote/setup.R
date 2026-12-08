@@ -86,22 +86,36 @@ cmd_detect <- function() {
   set_output("cache-dir", cache_dir())
 
   if (!has_resolve()) {
-    message("chromote does not provide chrome_versions_resolve(), using the legacy cache flow")
+    message(
+      "chromote does not provide chrome_versions_resolve(), using the legacy cache flow"
+    )
     set_output("resolve", "false")
     return(invisible())
   }
 
   resolved <- resolve_chrome(version, binary)
   message(
-    "Resolved ", binary, " ", version, " to ", resolved$version,
-    " for ", resolved$platform
+    "Resolved ",
+    binary,
+    " ",
+    version,
+    " to ",
+    resolved$version,
+    " for ",
+    resolved$platform
   )
   set_output("resolve", "true")
   set_output("version", resolved$version)
   set_output("platform", resolved$platform)
   set_output(
     "cache-key",
-    paste("chromote-chrome", resolved$platform, binary, resolved$version, sep = "-")
+    paste(
+      "chromote-chrome",
+      resolved$platform,
+      binary,
+      resolved$version,
+      sep = "-"
+    )
   )
 }
 
