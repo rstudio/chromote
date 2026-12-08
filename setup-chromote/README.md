@@ -35,3 +35,5 @@ steps:
 The cache key contains the platform, binary and the *resolved* Chrome version, so
 `latest-stable` gets a new cache entry when a new stable release ships, while a pinned
 version is downloaded once and then always restored from the cache.
+
+See the [Using chromote on GitHub Actions](https://rstudio.github.io/chromote/articles/github-actions.html) article for more details.

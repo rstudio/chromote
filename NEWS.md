@@ -12,7 +12,7 @@
 
 * `chrome_versions_add()` and related functions now support `linux-arm64` (AArch64) systems, following the release of Chrome for Testing builds for Linux ARM64. (thanks @king-of-poppk, #248)
 
-* New `rstudio/chromote/setup-chromote` GitHub Action installs chromote, downloads and caches a specific version of Chrome (or `latest-stable`) and sets `CHROMOTE_CHROME`. See `setup-chromote/README.md`.
+* New `rstudio/chromote/setup-chromote` GitHub Action installs chromote, downloads and caches a specific version of Chrome (or `latest-stable`) and sets `CHROMOTE_CHROME`. See `vignette("github-actions")`.
 
 ## Bug fixes
 
