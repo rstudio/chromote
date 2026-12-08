@@ -2,6 +2,29 @@
 
 ## chromote (development version)
 
+### New features
+
+- CDP protocol errors from `send_command()` and the `ChromoteSession`
+  command methods are now conditions of class `chromote_error_command`,
+  with the message formatted as `message [code]`. The `code` and `data`
+  returned by the browser are available as fields on the condition, and
+  a string `data` is also shown in the error message.
+  ([\#247](https://github.com/rstudio/chromote/issues/247))
+
+- Timeouts waiting for a command response, an event, or the browser
+  connection now signal conditions of class
+  `chromote_error_command_timeout`, `chromote_error_event_timeout` and
+  `chromote_error_connect_timeout`, which all inherit from
+  `chromote_error_timeout`.
+  ([\#247](https://github.com/rstudio/chromote/issues/247))
+
+- All errors signaled by chromote now inherit from `chromote_error`, and
+  each has a `chromote_error_<name>` class. The previous classes
+  (`error_no_available_port`, `error_stop_port_search`,
+  `error_browser_relaunch` and `error_chrome_invalid_binary`) are still
+  included for backward compatibility.
+  ([\#247](https://github.com/rstudio/chromote/issues/247))
+
 ### Bug fixes
 
 - Chrome now uses a unique profile directory under R’s
