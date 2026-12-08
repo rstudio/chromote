@@ -1,6 +1,10 @@
 # Tests the setup-chromote composite action (./setup-chromote) on each OS,
 # both with the development version of chromote and with the CRAN release
 # (which exercises the legacy cache flow).
+#
+# Pinned Chrome versions are tested when the action itself changes (push, pull
+# request). `latest-stable` is only tested weekly, to catch new Chrome releases
+# and dependencies. Manual runs test both.
 on:
   push:
     branches: [main]
@@ -17,7 +21,23 @@ env:
   PINNED_VERSION: '133.0.6943.141'
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      versions: ${{ steps.versions.outputs.versions }}
+    steps:
+      - id: versions
+        shell: bash
+        run: |
+          case "$GITHUB_EVENT_NAME" in
+            schedule) v='["latest-stable"]' ;;
+            workflow_dispatch) v='["pinned","latest-stable"]' ;;
+            *) v='["pinned"]' ;;
+          esac
+          echo "versions=$v" >> "$GITHUB_OUTPUT"
+
   check:
+    needs: plan
     runs-on: ${{ matrix.os }}
     name: ${{ matrix.os }} / ${{ matrix.chromote }} / ${{ matrix.binary }} / ${{ matrix.version }}
     strategy:
@@ -26,11 +46,12 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
         chromote: [dev, cran]
         binary: [chrome-headless-shell]
-        version: [latest-stable, pinned]
+        version: ${{ fromJSON(needs.plan.outputs.versions) }}
         include:
-          - { os: ubuntu-latest, chromote: dev, binary: chrome, version: pinned }
-          - { os: ubuntu-22.04, chromote: dev, binary: chrome-headless-shell, version: latest-stable }
-          - { os: ubuntu-24.04, chromote: dev, binary: chrome, version: latest-stable }
+          # Full Chrome, and older/newer Ubuntu releases for system libraries
+          - { os: ubuntu-latest, chromote: dev, binary: chrome, version: "${{ fromJSON(needs.plan.outputs.versions)[0] }}" }
+          - { os: ubuntu-22.04, chromote: dev, binary: chrome-headless-shell, version: "${{ fromJSON(needs.plan.outputs.versions)[0] }}" }
+          - { os: ubuntu-24.04, chromote: dev, binary: chrome, version: "${{ fromJSON(needs.plan.outputs.versions)[0] }}" }
     steps:
       - uses: actions/checkout@v4
       - uses: r-lib/actions/setup-r@v2
@@ -69,6 +90,7 @@ jobs:
   # Runs after `check` has saved its caches: pinned versions must now be restored
   check-cache:
     needs: check
+    if: github.event_name != 'schedule'
     runs-on: ${{ matrix.os }}
     name: cache / ${{ matrix.os }} / ${{ matrix.chromote }}
     strategy:
