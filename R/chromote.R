@@ -770,13 +770,13 @@ normalize_chrome_disable_sandbox <- function(
     normalized <- switch(
       value,
       auto = "auto",
-      never = "never",
-      `0` = "never",
-      no = "never",
+      never = ,
+      `0` = ,
+      no = ,
       false = "never",
-      always = "always",
-      `1` = "always",
-      yes = "always",
+      always = ,
+      `1` = ,
+      yes = ,
       true = "always"
     )
     if (!is.null(normalized)) {
@@ -784,10 +784,11 @@ normalize_chrome_disable_sandbox <- function(
     }
   }
 
-  cli::cli_abort(c(
-    "Invalid value for {.code {source}}.",
-    "i" = "Use {.val auto}, {.val never}, or {.val always}; or a boolean alias: {.val TRUE}/{.val FALSE}, {.val 1}/{.val 0}, {.val yes}/{.val no}, or {.val true}/{.val false}."
-  ))
+  rlang::arg_match(
+    value,
+    c("auto", "never", "always"),
+    error_arg = source
+  )
 }
 
 # This is a _fast_ function. Do not cache it.

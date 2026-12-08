@@ -196,25 +196,31 @@ test_that("sandbox policy option takes precedence over its environment variable"
 })
 
 test_that("invalid sandbox policies fail with a configuration error", {
-  for (value in list(
-    "sometimes",
-    "",
-    NA_character_,
-    NA,
-    0,
-    1,
-    c("auto", "never")
-  )) {
-    expect_error(
-      normalize_chrome_disable_sandbox(value),
-      "Invalid value for.*chromote.disable_sandbox"
-    )
-  }
+  expect_snapshot(error = TRUE, {
+    normalize_chrome_disable_sandbox("sometimes")
+  })
+  expect_snapshot(error = TRUE, {
+    normalize_chrome_disable_sandbox("")
+  })
+  expect_snapshot(error = TRUE, {
+    normalize_chrome_disable_sandbox(NA_character_)
+  })
+  expect_snapshot(error = TRUE, {
+    normalize_chrome_disable_sandbox(NA)
+  })
+  expect_snapshot(error = TRUE, {
+    normalize_chrome_disable_sandbox(0)
+  })
+  expect_snapshot(error = TRUE, {
+    normalize_chrome_disable_sandbox(1)
+  })
+  expect_snapshot(error = TRUE, {
+    normalize_chrome_disable_sandbox(c("auto", "never"))
+  })
 
   local_sandbox_policy(NULL)
   withr::local_envvar(CHROMOTE_DISABLE_SANDBOX = "sometimes")
-  expect_error(
-    chrome_disable_sandbox(),
-    "Invalid value for.*CHROMOTE_DISABLE_SANDBOX"
-  )
+  expect_snapshot(error = TRUE, {
+    chrome_disable_sandbox()
+  })
 })
