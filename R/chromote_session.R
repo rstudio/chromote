@@ -897,7 +897,9 @@ ChromoteSession <- R6Class(
     #' @field parent [`Chromote`] object
     parent = NULL,
     #' @field default_timeout Default timeout in seconds for \pkg{chromote} to
-    #' wait for a Chrome DevTools Protocol response.
+    #'   wait for a Chrome DevTools Protocol response. Inherited from the parent
+    #'   `Chromote` object when the session is created; can be set on the
+    #'   session to override it.
     default_timeout = NULL,
     #' @field protocol Dynamic protocol implementation. For expert use only!
     protocol = NULL

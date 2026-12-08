@@ -16,6 +16,34 @@ chromote_error_class <- function(..., legacy = FALSE) {
 }
 
 # =============================================================================
+# Options
+# =============================================================================
+
+# Resolve a chromote timeout. Scoped options (`chromote.timeout.<scope>`) take
+# precedence over the general `chromote.timeout` option, which falls back to
+# `default` when neither option is set.
+chromote_timeout <- function(scope, default = 10, call = caller_env()) {
+  check_string(scope)
+
+  for (option in c(paste0("chromote.timeout.", scope), "chromote.timeout")) {
+    value <- getOption(option)
+    if (is.null(value)) {
+      next
+    }
+    check_number_whole(
+      value,
+      min = 0,
+      allow_infinite = TRUE,
+      arg = option,
+      call = call
+    )
+    return(value)
+  }
+
+  default
+}
+
+# =============================================================================
 # System
 # =============================================================================
 

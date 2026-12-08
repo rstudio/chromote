@@ -33,6 +33,8 @@ Chromote <- R6Class(
       multi_session = TRUE,
       auto_events = TRUE
     ) {
+      self$default_timeout <- chromote_timeout("command")
+
       private$browser <- browser
       private$auto_events <- auto_events
       private$multi_session <- multi_session
@@ -83,7 +85,10 @@ Chromote <- R6Class(
 
         private$ws$onMessage(private$on_message)
 
-        # Allow up to 10 seconds to connect to browser.
+        # Allow some time to connect to the browser; configurable via the
+        # `chromote.timeout.connect` / `chromote.timeout` options.
+
+        connect_timeout <- chromote_timeout("connect")
 
         # TODO: The extra promise_resolve()$then() wrapper is currently
         # necessary because promise_timeout needs to be run _within_ a
@@ -96,12 +101,10 @@ Chromote <- R6Class(
             promise(function(resolve, reject) {
               private$ws$onOpen(resolve)
             }),
-            timeout = getOption("chromote.timeout", 10),
+            timeout = connect_timeout,
             timeout_message = paste0(
               "Chromote: timed out waiting for WebSocket connection to browser. ",
-              "Use `options(chromote.timeout = ",
-              getOption("chromote.timeout", 10),
-              ")` ",
+              "Use `options(chromote.timeout.connect = <larger value>)` ",
               "to increase the timeout."
             ),
             timeout_class = chromote_error_class("connect_timeout", "timeout")
@@ -501,7 +504,9 @@ Chromote <- R6Class(
     },
 
     #' @field default_timeout Default timeout in seconds for \pkg{chromote} to
-    #' wait for a Chrome DevTools Protocol response.
+    #'   wait for a Chrome DevTools Protocol response. Initialized from the
+    #'   `chromote.timeout.command` option (which falls back to
+    #'   `chromote.timeout`); can be set on the object to override the option.
     default_timeout = 10,
     #' @field protocol Dynamic protocol implementation. For expert use only!
     protocol = NULL

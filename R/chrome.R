@@ -559,7 +559,7 @@ launch_chrome_impl <- function(path, args, port) {
   )
 
   connected <- FALSE
-  timeout <- getOption("chromote.timeout", 10)
+  timeout <- chromote_timeout("connect")
   end <- Sys.time() + timeout
   while (!connected && Sys.time() < end) {
     if (!p$is_alive()) {
