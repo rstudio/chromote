@@ -71,3 +71,24 @@ test_that("with_random_port() startup function can return NULL", {
   port <- with_random_port(accept_any_port)
   expect_null(port)
 })
+
+test_that("chromote_error_class() builds the class vector", {
+  expect_equal(
+    chromote_error_class("thing"),
+    c("chromote_error_thing", "chromote_error")
+  )
+  expect_equal(
+    chromote_error_class("thing", legacy = TRUE),
+    c("chromote_error_thing", "error_thing", "chromote_error")
+  )
+  expect_equal(
+    chromote_error_class("child", "parent", legacy = TRUE),
+    c(
+      "chromote_error_child",
+      "error_child",
+      "chromote_error_parent",
+      "error_parent",
+      "chromote_error"
+    )
+  )
+})

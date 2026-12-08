@@ -521,7 +521,7 @@ launch_chrome_impl <- function(path, args, port) {
     error = function(cnd) {
       cli::cli_abort(
         "Failed to start Chrome. The operating system could not launch the executable at {.path {path}}. Check that the path exists and is executable, or run {.code chromote_info()} to check your settings.",
-        class = "error_stop_port_search",
+        class = chromote_error_class("stop_port_search", legacy = TRUE),
         # processx wraps the informative OS error in an uninformative "Native
         # call to processx_exec failed" layer; keep only the leaf.
         parent = cnd$parent %||% cnd
@@ -555,7 +555,11 @@ launch_chrome_impl <- function(path, args, port) {
             browser_launch_advice(path),
             sprintf("Browser log file: %s", error_logs_path)
           ),
-          class = c("error_browser_relaunch", "error_stop_port_search")
+          class = chromote_error_class(
+            "browser_relaunch",
+            "stop_port_search",
+            legacy = TRUE
+          )
         )
       }
 
@@ -624,7 +628,7 @@ launch_chrome_impl <- function(path, args, port) {
   if (!connected) {
     rlang::abort(
       paste("Chrome debugging port not open after", timeout, "seconds."),
-      class = "error_stop_port_search"
+      class = chromote_error_class("stop_port_search", legacy = TRUE)
     )
   }
 

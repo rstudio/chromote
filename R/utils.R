@@ -3,6 +3,19 @@ cat_line <- function(...) {
 }
 
 # =============================================================================
+# Conditions
+# =============================================================================
+
+chromote_error_class <- function(..., legacy = FALSE) {
+  things <- c(...)
+  classes <- paste0("chromote_error_", things)
+  if (legacy) {
+    classes <- c(rbind(classes, paste0("error_", things)))
+  }
+  c(classes, "chromote_error")
+}
+
+# =============================================================================
 # System
 # =============================================================================
 
@@ -198,7 +211,7 @@ with_random_port <- function(
 
   rlang::abort(
     "Cannot find an available port. Please try again.",
-    class = "error_no_available_port",
+    class = chromote_error_class("no_available_port", legacy = TRUE),
     parent = err_port
   )
 }

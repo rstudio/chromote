@@ -577,7 +577,7 @@ chrome_versions_ensure <- function(
         "x" = "Expected {.path {stage_binary}}",
         "i" = "Nothing was installed. Please try again. If the problem persists, please report this issue to {.href [rstudio/chromote](https://github.com/rstudio/chromote/issues/new)}."
       ),
-      class = "error_chrome_invalid_binary",
+      class = chromote_error_class("chrome_invalid_binary", legacy = TRUE),
       version = as.character(version),
       binary = binary,
       platform = platform,
@@ -1071,7 +1071,7 @@ chrome_abort_invalid_binary <- function(reason, resolved, dir) {
       "i" = "Remove it with {.code {remove_cmd}}, then reinstall with {.code {add_cmd}}.",
       "i" = "If the remove command reports nothing to remove, delete the exact path with {.code {unlink_cmd}}, then reinstall."
     ),
-    class = "error_chrome_invalid_binary",
+    class = chromote_error_class("chrome_invalid_binary", legacy = TRUE),
     version = version,
     binary = binary,
     platform = platform,

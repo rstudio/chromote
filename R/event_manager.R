@@ -52,7 +52,8 @@ EventManager <- R6Class(
           timeout_message = paste0(
             "Chromote: timed out waiting for event ",
             event
-          )
+          ),
+          timeout_class = chromote_error_class("event_timeout", "timeout")
         )
       }
 
