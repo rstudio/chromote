@@ -464,7 +464,11 @@ chrome_versions_remove <- function(
   invisible(dirs_delete)
 }
 
-chrome_versions_ensure <- function(
+# Resolve `version`, `binary` and `platform` to a concrete Chrome for Testing
+# release without downloading anything. Returns a list with `path` (the
+# expected binary path in the chromote cache), `version`, `binary`, `platform`
+# and the download `url`. May make network requests to look up versions.
+chrome_versions_resolve <- function(
   version = "latest",
   binary = "chrome",
   platform = NULL,
@@ -506,7 +510,7 @@ chrome_versions_ensure <- function(
   if (is.null(version)) {
     if (prefer_installed) {
       return(
-        chrome_versions_ensure(
+        chrome_versions_resolve(
           if (requested_latest_installed) "latest-stable" else version_og,
           binary = binary,
           platform = platform,
@@ -522,20 +526,44 @@ chrome_versions_ensure <- function(
     )
   }
 
+  version <- as.character(version)
   url <- versions[versions$version == version, ]$url
 
   stopifnot(length(url) == 1)
 
   cache_path <- chrome_versions_path_cache(version)
   binary_path <- file.path(cache_path, chrome_relative_exe(binary, platform))
-  final_dir <- file.path(cache_path, chrome_platform_dir(binary, platform))
 
-  resolved <- list(
+  list(
     path = binary_path,
     version = version,
     binary = binary,
-    platform = platform
+    platform = platform,
+    url = url
   )
+}
+
+chrome_versions_ensure <- function(
+  version = "latest",
+  binary = "chrome",
+  platform = NULL,
+  prefer_installed = TRUE
+) {
+  resolved <- chrome_versions_resolve(
+    version,
+    binary = binary,
+    platform = platform,
+    prefer_installed = prefer_installed
+  )
+
+  version <- resolved$version
+  binary <- resolved$binary
+  platform <- resolved$platform
+  url <- resolved$url
+  resolved$url <- NULL
+
+  cache_path <- chrome_versions_path_cache(version)
+  final_dir <- file.path(cache_path, chrome_platform_dir(binary, platform))
 
   if (chrome_cache_check(resolved, cache_path, final_dir)) {
     return(resolved)

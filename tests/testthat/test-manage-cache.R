@@ -536,3 +536,42 @@ test_that("an invalid winner published during download is refused, not overwritt
   expect_equal(file.size(winner), 0)
   expect_no_staging_files(vdir)
 })
+
+test_that("chrome_versions_resolve() resolves without downloading", {
+  root <- withr::local_tempdir()
+  local_chrome_cache(root)
+
+  res <- chrome_versions_resolve(
+    test_version,
+    binary = "chrome",
+    platform = "linux64"
+  )
+
+  expect_equal(res$version, test_version)
+  expect_equal(res$binary, "chrome")
+  expect_equal(res$platform, "linux64")
+  expect_equal(
+    res$path,
+    file.path(root, "chrome", test_version, "chrome-linux64", "chrome")
+  )
+  expect_equal(res$url, "https://example.invalid/chrome.zip")
+  expect_false(dir.exists(file.path(root, "chrome")))
+})
+
+test_that("chrome_versions_resolve() matches partial versions", {
+  root <- withr::local_tempdir()
+  local_chrome_cache(root)
+
+  res <- chrome_versions_resolve("156", "chrome", "linux64")
+  expect_equal(res$version, test_version)
+})
+
+test_that("chrome_versions_resolve() errors for unknown versions", {
+  root <- withr::local_tempdir()
+  local_chrome_cache(root)
+
+  expect_error(
+    chrome_versions_resolve("1.0.0.0", "chrome", "linux64"),
+    "not a known"
+  )
+})
