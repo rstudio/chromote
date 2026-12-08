@@ -4,6 +4,8 @@
 
 * New scoped timeout options `chromote.timeout.command` and `chromote.timeout.connect` override the general `chromote.timeout` option, which is now the fallback for both. `chromote.timeout.command` sets the initial `default_timeout` of a new `Chromote` object (previously hard-coded to 10 seconds), and `chromote.timeout.connect` applies to launching and connecting to Chrome. (#249)
 
+* New `chromote.disable_sandbox` option and `CHROMOTE_DISABLE_SANDBOX` environment variable control whether chromote adds `--no-sandbox` to the default Chrome arguments. Use `"never"` to skip automatic detection and keep Chrome's sandbox enabled, or `"always"` to disable the sandbox without detection. The default, `"auto"`, preserves the detection-based behavior. Boolean aliases are also accepted. (#250)
+
 * CDP protocol errors from `send_command()` and the `ChromoteSession` command methods are now conditions of class `chromote_error_command`, with the message formatted as `message [code]`. The `code` and `data` returned by the browser are available as fields on the condition, and a string `data` is also shown in the error message. (#247)
 
 * Timeouts waiting for a command response, an event, or the browser connection now signal conditions of class `chromote_error_command_timeout`, `chromote_error_event_timeout` and `chromote_error_connect_timeout`, which all inherit from `chromote_error_timeout`. (#247)
@@ -25,6 +27,10 @@
 * Freshly downloaded Chrome binaries are extracted to a staging directory and validated before anything is installed. Only the binary's platform directory is published into the cache, so sibling binaries are left untouched. Temporary archives and staging directories are removed on every exit path. (#242)
 
 * Chrome process-creation failures now stop immediately and preserve the original error, instead of being reported as unavailable ports. Existing generic startup retries are unchanged. (#242)
+
+* Chrome is now launched with `--no-sandbox` when running as root or inside any OCI-style container (Docker, Podman, containerd/Kubernetes, LXC, ...), not only Docker. Container detection no longer relies on Docker-specific markers or cgroup v1 membership, which is invisible on modern cgroup v2 hosts, e.g. Posit Connect Cloud. When Chrome fails to launch because it could not start its sandbox, the error now suggests adding `--no-sandbox`. (#250)
+
+* On Linux, `--disable-dev-shm-usage` is now always added, matching Puppeteer and Playwright, instead of only on CI or inside Docker. `/dev/shm` is routinely too small in containers of any runtime, and the cost is only some extra I/O in `/tmp`. (#250)
 
 # chromote 0.5.1
 

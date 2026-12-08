@@ -294,3 +294,23 @@ test_that("launch_chrome() stops the port search when the browser relaunched its
   # Browser-specific advice, keyed by the executable name.
   expect_match(msg, "--edge-skip-compat-layer-relaunch", fixed = TRUE)
 })
+
+test_that("sandbox failures produce remediation advice", {
+  expect_null(chrome_sandbox_advice(""))
+  expect_null(chrome_sandbox_advice("some unrelated launch error"))
+
+  logs <- paste(
+    c(
+      "[123:456:0724/101010.123:ERROR:zygote_host_impl_linux.cc(125)]",
+      "Running as root without --no-sandbox is not supported. See",
+      "https://crbug.com/638180."
+    ),
+    collapse = "\n"
+  )
+  expect_match(chrome_sandbox_advice(logs), "--no-sandbox")
+
+  expect_match(
+    chrome_sandbox_advice("No usable sandbox! Update your kernel"),
+    "--no-sandbox"
+  )
+})

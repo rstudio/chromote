@@ -674,14 +674,122 @@ cache_value <- function(fn) {
     value
   }
 }
-# inspired by https://www.npmjs.com/package/is-docker
+# Detects whether the current process is running inside an OCI-style container,
+# such as Docker, Podman, containerd/Kubernetes, LXC or systemd-nspawn. Inspired
+# by https://www.npmjs.com/package/is-docker and
+# https://www.npmjs.com/package/is-inside-container.
 # This should not change over time. Cache it
-is_inside_docker <- cache_value(function() {
-  file.exists("/.dockerenv") ||
-    (is_linux() &&
-      file.exists("/proc/self/cgroup") &&
-      any(grepl("docker", readLines("/proc/self/cgroup"), fixed = TRUE)))
+is_inside_container <- cache_value(function() {
+  has_container_marker_file() ||
+    has_container_env_var() ||
+    cgroup_indicates_container() ||
+    mountinfo_indicates_container()
 })
+
+# Marker files left behind by container runtimes at the root of the container's
+# filesystem. Each helper below takes its input as an argument so it can be
+# tested without running inside an actual container.
+has_container_marker_file <- function(root = "/") {
+  markers <- c(
+    ".dockerenv", # Docker
+    ".containerenv", # Podman
+    file.path("run", ".containerenv"), # Podman
+    file.path("run", "systemd", "container") # systemd-nspawn, LXC, Podman
+  )
+  any(file.exists(file.path(root, markers)))
+}
+
+# Environment variables set by container runtimes: Podman and LXC set
+# `container`, Kubernetes injects `KUBERNETES_SERVICE_HOST` into every pod.
+has_container_env_var <- function(
+  container = Sys.getenv("container"),
+  kubernetes = Sys.getenv("KUBERNETES_SERVICE_HOST")
+) {
+  nzchar(container) || nzchar(kubernetes)
+}
+
+# Cgroup membership strings. Only reliable with cgroup v1; with cgroup v2 and
+# private cgroup namespaces (the Docker default) this reads `0::/`.
+cgroup_container_patterns <- "docker|kubepods|containerd|libpod|lxc"
+cgroup_indicates_container <- function(
+  lines = if (file.exists("/proc/self/cgroup")) {
+    readLines("/proc/self/cgroup")
+  } else {
+    character()
+  }
+) {
+  any(grepl(cgroup_container_patterns, lines))
+}
+
+# Per-container directories mounted into the container filesystem by Docker and
+# the kubelet. More reliable than the cgroup check on cgroup v2 hosts.
+mountinfo_container_patterns <- "/docker/containers/|/kubelet/pods/"
+mountinfo_indicates_container <- function(
+  lines = if (file.exists("/proc/self/mountinfo")) {
+    readLines("/proc/self/mountinfo")
+  } else {
+    character()
+  }
+) {
+  any(grepl(mountinfo_container_patterns, lines))
+}
+
+# Chrome refuses to run as root without --no-sandbox, whatever the container
+# runtime, so this is the strongest single signal for containerized setups.
+is_root_user <- function() {
+  identical(effective_user(), "root")
+}
+
+effective_user <- function() {
+  Sys.info()[["effective_user"]]
+}
+
+chrome_disable_sandbox <- function() {
+  option <- getOption("chromote.disable_sandbox")
+  if (!is.null(option)) {
+    return(normalize_chrome_disable_sandbox(option))
+  }
+
+  env <- Sys.getenv("CHROMOTE_DISABLE_SANDBOX", unset = "")
+  if (!nzchar(env)) {
+    return("auto")
+  }
+  normalize_chrome_disable_sandbox(env, "CHROMOTE_DISABLE_SANDBOX")
+}
+
+normalize_chrome_disable_sandbox <- function(
+  value,
+  source = "chromote.disable_sandbox"
+) {
+  if (is.logical(value) && length(value) == 1 && !is.na(value)) {
+    return(if (value) "always" else "never")
+  }
+
+  if (is.character(value) && length(value) == 1 && !is.na(value)) {
+    value <- tolower(trimws(value))
+    normalized <- switch(
+      value,
+      auto = "auto",
+      never = ,
+      `0` = ,
+      no = ,
+      false = "never",
+      always = ,
+      `1` = ,
+      yes = ,
+      true = "always"
+    )
+    if (!is.null(normalized)) {
+      return(normalized)
+    }
+  }
+
+  rlang::arg_match(
+    value,
+    c("auto", "never", "always"),
+    error_arg = source
+  )
+}
 
 # This is a _fast_ function. Do not cache it.
 is_inside_ci <- function() {
@@ -713,12 +821,23 @@ is_missing_linux_user <- cache_value(function() {
 #'     (if not, check runs on GHA never terminate).
 #'   * Disables GPU hardware acceleration. If software renderer is not in place, then the GPU process won't launch.
 #' * [`"--no-sandbox"`](https://peter.sh/experiments/chromium-command-line-switches/#no-sandbox)
-#'   * Only added when `CI` system environment variable is set, when the
-#'     user on a Linux system is not set, or when executing inside a Docker container.
-#'   * Disables the sandbox for all process types that are normally sandboxed. Meant to be used as a browser-level switch for testing purposes only
+#'   * When `chromote.disable_sandbox` is `"auto"` (the default), added when
+#'     the `CI` system environment variable is set, when the user on a Linux
+#'     system is not set, when running as root, or when executing inside a
+#'     container (Docker, Podman, containerd/Kubernetes, LXC, ...).
+#'   * Container detection is a reliability heuristic, not a test of whether
+#'     Chrome's sandbox can work. Set `chromote.disable_sandbox = "never"` or
+#'     `CHROMOTE_DISABLE_SANDBOX=never` before launching Chrome to skip these
+#'     checks and keep the sandbox enabled. Use `"always"` to add the flag
+#'     without detection. See [chromote-options].
+#'   * Disables the sandbox for all process types that are normally sandboxed,
+#'     reducing protection when rendering untrusted content. Meant to be used
+#'     as a browser-level switch for testing purposes only.
+#'   * Arguments supplied with [set_chrome_args()] or `Chrome$new(args = ...)`
+#'     take precedence over this automatic behavior.
 #' * [`"--disable-dev-shm-usage"`](https://peter.sh/experiments/chromium-command-line-switches/#disable-dev-shm-usage)
-#'   * Only added when `CI` system environment variable is set or when inside a docker instance.
-#'   * The `/dev/shm` partition is too small in certain VM environments, causing Chrome to fail or crash.
+#'   * Added on Linux, or when `CI` system environment variable is set.
+#'   * The `/dev/shm` partition is too small in certain VM and container environments, causing Chrome to fail or crash.
 #' * [`"--force-color-profile=srgb"`](https://peter.sh/experiments/chromium-command-line-switches/#force-color-profile)
 #'   * This means that screenshots taken on a laptop plugged into an external
 #'     monitor will often have subtly different colors than one taken when
@@ -737,13 +856,22 @@ is_missing_linux_user <- cache_value(function() {
 #'   information.
 #' @export
 default_chrome_args <- function() {
+  disable_sandbox <- chrome_disable_sandbox()
+
   c(
     # Empirically, appears to be needed for check runs to terminate on GHA
     if (is_windows()) "--disable-gpu",
 
     # > Note: --no-sandbox is not needed if you properly setup a user in the container.
     # https://developers.google.com/web/updates/2017/04/headless-chrome
-    if (is_inside_ci() || is_missing_linux_user() || is_inside_docker()) {
+    if (
+      disable_sandbox == "always" ||
+        (disable_sandbox == "auto" &&
+          (is_inside_ci() ||
+            is_missing_linux_user() ||
+            is_root_user() ||
+            is_inside_container()))
+    ) {
       "--no-sandbox"
     },
 
@@ -751,7 +879,9 @@ default_chrome_args <- function() {
     # using `/tmp` disk folder, rather than shared memory folder `/dev/shm`.
     # This will make things more stable at the cost of accessing disk more often.
     # Great discussion: https://github.com/puppeteer/puppeteer/issues/1834
-    if (is_inside_ci() || is_inside_docker()) {
+    # Like Puppeteer and Playwright, always add this on Linux: `/dev/shm` is
+    # routinely too small in containers, whatever the runtime.
+    if (is_linux() || is_inside_ci()) {
       "--disable-dev-shm-usage" # required bc the target easily crashes
     },
 
