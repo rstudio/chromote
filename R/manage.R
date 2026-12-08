@@ -637,6 +637,7 @@ chrome_relative_exe_chrome_headless_shell <- function(platform) {
     platform,
     "mac-x64" = ,
     "mac-arm64" = ,
+    "linux-arm64" = ,
     linux64 = file.path(dir_binary, "chrome-headless-shell"),
     win64 = ,
     win32 = file.path(dir_binary, "chrome-headless-shell.exe")
@@ -660,6 +661,7 @@ chrome_relative_exe_chrome <- function(platform) {
         "Google Chrome for Testing"
       )
     },
+    "linux-arm64" = ,
     linux64 = file.path(dir_binary, "chrome"),
     win32 = ,
     win64 = file.path(dir_binary, "chrome.exe")
@@ -675,13 +677,21 @@ chrome_relative_exe_chromedriver <- function(platform) {
     platform,
     "mac-x64" = ,
     "mac-arm64" = ,
+    "linux-arm64" = ,
     linux64 = file.path(dir_binary, "chromedriver"),
     win32 = ,
     win64 = file.path(dir_binary, "chromedriver.exe")
   )
 }
 
-chrome_platforms <- c("mac-arm64", "mac-x64", "linux64", "win32", "win64")
+chrome_platforms <- c(
+  "mac-arm64",
+  "mac-x64",
+  "linux-arm64",
+  "linux64",
+  "win32",
+  "win64"
+)
 chrome_binaries <- c("chrome", "chrome-headless-shell", "chromedriver")
 
 check_platform <- function(
@@ -700,14 +710,18 @@ check_platform <- function(
   rlang::arg_match(platform, chrome_platforms, multiple = multiple)
 }
 
-guess_platform <- function() {
-  os <- Sys.info()["sysname"]
-  arch <- Sys.info()["machine"]
+guess_platform <- function(sys_info = Sys.info()) {
+  os <- sys_info[["sysname"]]
+  arch <- sys_info[["machine"]]
 
   is_arch_x86_64 <- grepl("^x86[_-]64$", arch)
 
-  if (os == "Linux" && is_arch_x86_64) {
-    return("linux64")
+  if (os == "Linux") {
+    if (arch == "aarch64") {
+      return("linux-arm64")
+    } else if (is_arch_x86_64) {
+      return("linux64")
+    }
   } else if (os == "Darwin") {
     if (arch == "arm64") {
       return("mac-arm64")
@@ -853,7 +867,12 @@ chrome_version_history_url <- function(
     win64 = "win64",
     "mac-x64" = "mac",
     "mac-arm64" = "mac_arm64",
-    "linux64" = "linux"
+    "linux64" = "linux",
+    # The VersionHistory API doesn't have a dedicated linux ARM64 platform, so
+    # we use the linux (x64) platform. The resolved version is then intersected
+    # with the versions actually published for `linux-arm64` by Chrome for
+    # Testing, so the latest available ARM64 version is used.
+    "linux-arm64" = "linux"
   )
 
   sprintf(
