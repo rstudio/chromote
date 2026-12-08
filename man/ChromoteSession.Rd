@@ -57,7 +57,9 @@ if (interactive()) {
     \item{\code{parent}}{\code{\link{Chromote}} object}
 
     \item{\code{default_timeout}}{Default timeout in seconds for \pkg{chromote} to
-wait for a Chrome DevTools Protocol response.}
+wait for a Chrome DevTools Protocol response. Inherited from the parent
+\code{Chromote} object when the session is created; can be set on the
+session to override it.}
 
     \item{\code{protocol}}{Dynamic protocol implementation. For expert use only!}
   }

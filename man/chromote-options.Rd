@@ -18,7 +18,17 @@ Headless mode for Chrome. Can be \code{"old"} or \code{"new"}. See
 \href{https://developer.chrome.com/docs/chromium/new-headless}{Chrome Headless mode}
 for more details.
 \item \code{chromote.timeout} \cr
-Timeout (in seconds) for Chrome to launch or connect. Default is \code{10}.
+Default timeout (in seconds) for \pkg{chromote} operations. Used as the
+fallback for the scoped timeout options below when they are not set.
+Default is \code{10}.
+\item \code{chromote.timeout.connect} \cr
+Timeout (in seconds) for Chrome to launch or connect. Falls back to
+\code{chromote.timeout} when unset. Default is \code{10}.
+\item \code{chromote.timeout.command} \cr
+Timeout (in seconds) for Chrome DevTools Protocol commands, used to
+initialize the \code{default_timeout} field of a new \link{Chromote} object (and
+inherited by its \code{ChromoteSession}s). Falls back to \code{chromote.timeout}
+when unset. Default is \code{10}.
 \item \code{chromote.launch.echo_cmd} \cr
 Echo the command used to launch Chrome to the console for debugging.
 Default is \code{FALSE}.

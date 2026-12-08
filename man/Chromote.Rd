@@ -27,7 +27,9 @@ object that is created.
   \if{html}{\out{<div class="r6-fields">}}
   \describe{
     \item{\code{default_timeout}}{Default timeout in seconds for \pkg{chromote} to
-wait for a Chrome DevTools Protocol response.}
+wait for a Chrome DevTools Protocol response. Initialized from the
+\code{chromote.timeout.command} option (which falls back to
+\code{chromote.timeout}); can be set on the object to override the option.}
 
     \item{\code{protocol}}{Dynamic protocol implementation. For expert use only!}
   }
