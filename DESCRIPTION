@@ -33,6 +33,7 @@ Imports:
     zip
 Suggests:
     knitr,
+    ps,
     rmarkdown,
     showimage,
     testthat (>= 3.2.1)
