@@ -480,7 +480,7 @@ chrome_port_has_listener <- function(port) {
   if (is.null(con)) {
     return(FALSE)
   }
-  on.exit(close(con), add = TRUE)
+  on.exit(try(close(con), silent = TRUE), add = TRUE)
   TRUE
 }
 
