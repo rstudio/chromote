@@ -459,10 +459,12 @@ chrome_debug_port_open <- function(port) {
 
 # Whether something already listens on 127.0.0.1:<port>. Opening a client
 # connection means the candidate port is occupied; any failure to establish
-# one leaves it eligible. This is a probe, not a reservation: Chrome can
-# still lose the port to another process between the probe and its bind,
-# which the port-search retry tolerates. A successful probe connection is
-# always closed again.
+# one leaves it eligible. This is a probe, not a reservation: a browser that
+# stays alive can still lose the port to another process between the probe
+# and its bind, which the port-search retry tolerates. The tolerance does not
+# extend to an exited process: an early exit is fatal to the port search
+# (browser-relaunch or stop-port-search) regardless of any bind-looking text
+# in its logs. A successful probe connection is always closed again.
 chrome_port_has_listener <- function(port) {
   con <- tryCatch(
     suppressWarnings(

@@ -423,6 +423,17 @@ test_that("a persistent mismatch exhausts the retry bound without controlling th
   expect_s3_class(err$parent, "chromote_error_browser_ownership")
   expect_match(conditionMessage(err), "pid 12345", fixed = TRUE)
   expect_match(conditionMessage(err), "pid 999", fixed = TRUE)
+  # Both pid bullets render as info bullets, not bare lines. The bullet glyph
+  # is unicode in interactive sessions and ASCII `i` under testthat; either
+  # way the prefix must directly precede the bullet text.
+  expect_match(
+    conditionMessage(err$parent),
+    "[\\u2139i] chromote launched the browser process with pid 12345\\.",
+  )
+  expect_match(
+    conditionMessage(err$parent),
+    "[\\u2139i] The endpoint reports a browser process with pid 999\\.",
+  )
   # The pid fields live on the ownership error; the exhausted wrapper only
   # carries the message and the parent.
   expect_equal(err$parent$expected_pid, 12345)
