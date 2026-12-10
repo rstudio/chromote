@@ -647,35 +647,76 @@ test_that("cleanup kills a descendant that outlives its wrapper's SIGTERM", {
   expect_false(ps::ps_is_running(child[[1]]))
 })
 
-test_that("chrome_protocol_endpoint_ready() is bounded by its timeout", {
-  skip_on_cran()
-  skip_if(
-    !exists("serverSocket", "package:base"),
-    "serverSocket() not available"
+# `chrome_protocol_endpoint_ready()` must hand the caller's remaining budget to
+# the HTTP request, because a listener that accepts but never answers would
+# otherwise outlast the polling deadline. These tests replace curl, so nothing
+# here can block, and no assertion depends on elapsed time.
+local_fake_curl <- function(fetch, .env = parent.frame()) {
+  rec <- new.env(parent = emptyenv())
+  rec$handles <- list()
+  testthat::local_mocked_bindings(
+    new_handle = function(...) {
+      handle <- list(...)
+      rec$handles[[length(rec$handles) + 1L]] <- handle
+      handle
+    },
+    curl_fetch_memory = function(url, handle) {
+      rec$url <- url
+      fetch(url, handle)
+    },
+    .package = "curl",
+    .env = .env
+  )
+  rec
+}
+
+test_that("chrome_protocol_endpoint_ready() bounds the request by its timeout", {
+  rec <- local_fake_curl(function(url, handle) list(status_code = 200L))
+
+  expect_true(chrome_protocol_endpoint_ready(9222L, timeout = 0.25))
+  expect_identical(rec$url, "http://127.0.0.1:9222/json/protocol")
+  expect_identical(
+    rec$handles,
+    list(list(timeout_ms = 250L, connecttimeout_ms = 250L))
   )
 
-  # A listener that accepts connections (via the kernel backlog) but never
-  # answers a request.
-  srv <- NULL
-  port <- NULL
-  for (i in seq_len(10)) {
-    candidate <- sample(setdiff(1024:49151, unsafe_ports), 1)
-    srv <- tryCatch(serverSocket(port = candidate), error = function(e) NULL)
-    if (!is.null(srv)) {
-      port <- candidate
-      break
-    }
-  }
-  skip_if(is.null(srv), "could not bind a test listener")
-  withr::defer(try(close(srv), silent = TRUE))
+  # Partial milliseconds round up, and the budget never reaches zero (curl
+  # treats 0 as "no limit").
+  chrome_protocol_endpoint_ready(9222L, timeout = 0.0004)
+  expect_identical(rec$handles[[2]]$timeout_ms, 1L)
+  chrome_protocol_endpoint_ready(9222L, timeout = 0)
+  expect_identical(rec$handles[[3]]$timeout_ms, 1L)
+})
 
-  elapsed <- system.time(
-    expect_error(chrome_protocol_endpoint_ready(port, timeout = 0.3))
-  )[["elapsed"]]
-  expect_lt(elapsed, 3)
+test_that("chrome_protocol_endpoint_ready() signals every failure as an error", {
+  # A timeout or refused connection is an error from curl.
+  local_fake_curl(function(url, handle) stop("Timeout was reached"))
+  expect_error(chrome_protocol_endpoint_ready(9222L), "Timeout was reached")
+})
 
-  # Nothing listening is also an error, not `FALSE`, so polling continues.
-  close(srv)
-  srv <- NULL
-  expect_error(chrome_protocol_endpoint_ready(port, timeout = 0.3))
+test_that("chrome_protocol_endpoint_ready() rejects a non-200 response", {
+  local_fake_curl(function(url, handle) list(status_code = 404L))
+  expect_error(chrome_protocol_endpoint_ready(9222L), "HTTP 200")
+})
+
+test_that("launch_chrome_impl() passes the remaining budget to the endpoint check", {
+  withr::local_options(chromote.timeout.connect = 5)
+  budgets <- numeric()
+  rec <- local_fake_local_chrome(
+    process_fn = function(args, index) fake_process(args, listening = TRUE)
+  )
+  local_mocked_bindings(
+    chrome_protocol_endpoint_ready = function(port, timeout) {
+      budgets <<- c(budgets, timeout)
+      TRUE
+    },
+    .package = "chromote"
+  )
+
+  launch_chrome("/path/to/chrome", args = character())
+
+  expect_length(budgets, 1)
+  # The remaining budget: positive and never more than the configured total.
+  expect_gt(budgets, 0)
+  expect_lte(budgets, 5)
 })
