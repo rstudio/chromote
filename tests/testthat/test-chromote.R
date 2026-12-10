@@ -54,7 +54,7 @@ test_that("an occupied candidate is skipped without cleanup before the default a
   probed <- integer()
   rec <- local_fake_local_chrome()
   local_mocked_bindings(
-    chrome_port_has_listener = function(port) {
+    port_has_listener = function(port) {
       probed <<- c(probed, port)
       # The first probed candidate is occupied; every later one is clear.
       length(probed) == 1L

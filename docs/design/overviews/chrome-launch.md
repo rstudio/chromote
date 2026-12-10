@@ -97,7 +97,7 @@ The lifecycle of one attempt on the default local path
 1. **Candidate selection.** `with_random_port(n = 10)` picks a fresh random
    candidate (excluding unsafe ports) and runs the attempt under its
    existing retry loop. There is no second retry loop anywhere else.
-2. **Listener preflight.** `chrome_port_has_listener()` probes the candidate
+2. **Listener preflight.** `port_has_listener()` probes the candidate
    before Chrome is spawned (below).
 3. **Process creation.** `launch_chrome_impl()` spawns the browser with
    `processx::process(supervise = TRUE)`, stdout/stderr redirected to log
@@ -210,7 +210,7 @@ twice in rendered output — once in the message and once under rlang's
 
 ## Listener preflight: reduce conflicts, don't eliminate races
 
-`chrome_port_has_listener(port)` opens a short client `socketConnection()`
+`port_has_listener(port)` opens a short client `socketConnection()`
 to `127.0.0.1:<port>` (0.5 s timeout) and always closes a successful probe
 connection. An established connection means the candidate is occupied and
 `launch_chrome_impl()` aborts with `chromote_error_port_occupied` before
@@ -329,7 +329,7 @@ test depends on platform-specific Chrome log wording:
 - `local_fake_local_chrome()` wires the fakes through the real launch path
   by mocking process creation, `chrome_protocol_endpoint_ready()`,
   `fromJSON()`, `chromote_fetch_protocol()`, the `WebSocket` constructor,
-  and `CHROMOTE_CHROME`; it mocks `chrome_port_has_listener()` to FALSE by
+  and `CHROMOTE_CHROME`; it mocks `port_has_listener()` to FALSE by
   default so tests that want real preflight behavior opt in explicitly.
 
 Key regression coverage: `tests/testthat/test-chrome-launch.R` covers
