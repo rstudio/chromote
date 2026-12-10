@@ -106,6 +106,17 @@ truncate <- function(x, n = 1000, message = "[truncated]") {
 }
 
 # =============================================================================
+# JSON
+# =============================================================================
+
+# Parse JSON text (or fetch and parse a URL) into nested lists, without
+# simplifying vectors. Used for DevTools protocol specs and CDP messages,
+# where the structure must be preserved exactly.
+from_json <- function(txt) {
+  jsonlite::fromJSON(txt, simplifyVector = FALSE)
+}
+
+# =============================================================================
 # Protocol-related stuff
 # =============================================================================
 

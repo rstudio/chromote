@@ -556,7 +556,7 @@ Chromote <- R6Class(
       p <- self$connect(multi_session = private$multi_session, wait_ = FALSE)
 
       # Populate methods while the connection is being established.
-      protocol_spec <- chromote_fetch_protocol(self$url("/json/protocol"))
+      protocol_spec <- from_json(self$url("/json/protocol"))
       self$protocol <- process_protocol(protocol_spec, self$.__enclos_env__)
       # self$protocol is a list of domains, each of which is a list of
       # methods. Graft the entries from self$protocol onto self
@@ -716,7 +716,7 @@ Chromote <- R6Class(
 
     on_message = function(msg) {
       self$debug_log("RECV ", msg$data)
-      data <- fromJSON(msg$data, simplifyVector = FALSE)
+      data <- from_json(msg$data)
 
       if (!is.null(data$method)) {
         # This is an event notification.
@@ -753,10 +753,6 @@ Chromote <- R6Class(
     child_loop = NULL
   )
 )
-
-chromote_fetch_protocol <- function(url) {
-  jsonlite::fromJSON(url, simplifyVector = FALSE)
-}
 
 # Extract the OS process id of the browser process from a
 # `SystemInfo.getProcessInfo` result.

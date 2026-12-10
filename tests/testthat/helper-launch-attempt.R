@@ -244,16 +244,21 @@ local_fake_local_chrome <- function(
     port_has_listener = function(port) FALSE,
     chrome_protocol_endpoint_ready = function(port) TRUE,
     fromJSON = function(txt, ...) {
-      # WebSocket message payloads are JSON; only the DevTools endpoint fetches
-      # (`/json/version`, `/json`) pass a URL, which the fake answers with a
-      # debugger URL on the same port.
+      # Only the DevTools endpoint fetches (`/json/version`, `/json`) pass a
+      # URL, which the fake answers with a debugger URL on the same port.
+      # Protocol fetches and WebSocket payloads go through `from_json()`.
       if (grepl("^\\s*[{[]", txt)) {
         return(jsonlite::fromJSON(txt, ...))
       }
       port <- sub(".*127\\.0\\.0\\.1:([0-9]+).*", "\\1", txt)
       list(webSocketDebuggerUrl = sprintf("ws://127.0.0.1:%s/devtools/browser/x", port))
     },
-    chromote_fetch_protocol = function(url) {
+    from_json = function(txt) {
+      # WebSocket message payloads are JSON text; the only URL passed to
+      # `from_json()` is the protocol fetch.
+      if (grepl("^\\s*[{[]", txt)) {
+        return(jsonlite::fromJSON(txt, simplifyVector = FALSE))
+      }
       rec$protocol_fetches <- rec$protocol_fetches + 1L
       protocol_fn(rec$protocol_fetches)
     },
