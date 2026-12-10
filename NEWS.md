@@ -8,7 +8,7 @@
 
 * CDP protocol errors from `send_command()` and the `ChromoteSession` command methods are now conditions of class `chromote_error_command`, with the message formatted as `message [code]`. The `code` and `data` returned by the browser are available as fields on the condition, and a string `data` is also shown in the error message. (#247)
 
-* Timeouts waiting for a command response, an event, or the browser connection now signal conditions of class `chromote_error_command_timeout`, `chromote_error_event_timeout` and `chromote_error_connect_timeout`, which all inherit from `chromote_error_timeout`. (#247)
+* Timeouts waiting for a command response, an event, or the browser connection now signal conditions of class `chromote_error_command_timeout`, `chromote_error_event_timeout` and `chromote_error_connect_timeout`, which all inherit from `chromote_error_timeout`. (#247) On the default local launch path, a WebSocket connection timeout is retried on fresh candidate ports and, if every attempt fails, surfaces as an error of class `chromote_error_no_available_port` whose message and parent carry the final attempt's error.
 
 * All errors signaled by chromote now inherit from `chromote_error`, and each has a `chromote_error_<name>` class. The previous classes (`error_no_available_port`, `error_stop_port_search`, `error_browser_relaunch` and `error_chrome_invalid_binary`) are still included for backward compatibility. (#247)
 
@@ -17,6 +17,8 @@
 * New `rstudio/chromote/setup-chromote` GitHub Action installs chromote, downloads and caches a specific version of Chrome (or `latest-stable`) and sets `CHROMOTE_CHROME`. See `vignette("github-actions")`.
 
 ## Bug fixes
+
+* Before launching Chrome, chromote now checks whether the candidate debugging port already has a listener on 127.0.0.1 and, if so, tries another port without spawning Chrome. A browser that stays alive without serving a usable IPv4 DevTools endpoint is terminated and reaped before the next candidate port is tried. When every candidate port fails, the resulting error still has class `chromote_error_no_available_port`, but its message is now the final attempt's detailed launch error (including the browser log paths), which is also kept as the error's parent, instead of a generic "Cannot find an available port" message. Chrome's own log wording, such as bind failures, is no longer used to decide which errors are retried.
 
 * Chrome now uses a unique profile directory under R's `tempdir()` unless `--user-data-dir` is supplied. This ensures that R removes these profiles on normal session exit, even if Chrome was forcibly stopped, instead of leaving them in Chrome's headless profile directory. (#239)
 
