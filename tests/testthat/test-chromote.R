@@ -894,3 +894,147 @@ test_that("a real local browser's CDP browser pid matches the spawned process", 
   expect_type(observed, "double")
   expect_equal(observed, as.numeric(expected))
 })
+
+# Single-session mode ------------------------------------------------------
+
+# In single-session mode the session's own connection is a page target, which
+# (like real Chrome) refuses SystemInfo.getProcessInfo. Ownership must be
+# verified over a separate browser-target connection.
+page_target_ws <- function(index) {
+  fake_websocket(respond = function(method, params, id) {
+    if (identical(method, "SystemInfo.getProcessInfo")) {
+      fake_cdp_error(
+        "SystemInfo.getProcessInfo is only supported on the browser target"
+      )
+    }
+  })
+}
+
+test_that("page_target_ws_url() picks the first page that can be connected to", {
+  targets <- data.frame(
+    type = c("browser_ui", "service_worker", "page", "page"),
+    webSocketDebuggerUrl = c("ws://ui", "ws://worker", NA, "ws://page-2")
+  )
+  expect_identical(page_target_ws_url(targets), "ws://page-2")
+})
+
+test_that("page_target_ws_url() errors clearly without a usable page", {
+  expect_error(
+    page_target_ws_url(data.frame(
+      type = "service_worker",
+      webSocketDebuggerUrl = "ws://worker"
+    )),
+    class = "chromote_error_no_page_target"
+  )
+  expect_error(
+    page_target_ws_url(data.frame(
+      type = "page",
+      webSocketDebuggerUrl = NA_character_
+    )),
+    class = "chromote_error_no_page_target"
+  )
+  # `/json` with no targets at all parses to an empty list.
+  expect_error(
+    page_target_ws_url(list()),
+    class = "chromote_error_no_page_target"
+  )
+})
+
+test_that("single-session mode connects to the page and verifies over the browser target", {
+  rec <- local_fake_local_chrome(
+    ws_fn = function(index) {
+      if (index == 1L) page_target_ws(index) else fake_websocket()
+    }
+  )
+
+  b <- Chromote$new(multi_session = FALSE)
+
+  expect_length(rec$websockets, 2)
+  page <- rec$websockets[[1]]
+  verification <- rec$websockets[[2]]
+
+  # The session connection is the page target, and was sent no commands
+  # during initialization.
+  expect_match(page$urls, "/devtools/page/page$")
+  expect_identical(page$methods, character())
+  expect_identical(page$closed, 0L)
+
+  # Identity came from a separate browser-target connection, closed after use.
+  expect_match(verification$urls, "/devtools/browser/")
+  expect_identical(verification$methods, "SystemInfo.getProcessInfo")
+  expect_identical(verification$closed, 1L)
+
+  # The attempt succeeded and kept the process alive.
+  proc <- rec$processes[[1]]
+  expect_true(proc$alive)
+  expect_identical(fake_process_actions(proc), character())
+  expect_identical(b$get_browser()$get_process(), proc$process)
+})
+
+test_that("single-session mode rejects a foreign browser and closes the verification connection", {
+  rec <- local_fake_local_chrome(
+    ws_fn = function(index) {
+      if (index %% 2L == 1L) {
+        page_target_ws(index)
+      } else {
+        fake_websocket(respond = default_cdp_responder(pid = 99999))
+      }
+    }
+  )
+  # 99999 is outside the fake process's tree.
+  local_mocked_bindings(
+    pid_is_descendant = function(...) FALSE,
+    .package = "chromote"
+  )
+
+  expect_error(
+    Chromote$new(multi_session = FALSE),
+    class = "error_no_available_port"
+  )
+
+  expect_length(rec$processes, 10)
+  for (proc in rec$processes) {
+    expect_false(proc$alive)
+  }
+  for (ws in rec$websockets) {
+    expect_identical(ws$closed, 1L)
+    # Neither connection was ever sent a controlling command.
+    expect_true(all(ws$methods %in% "SystemInfo.getProcessInfo"))
+  }
+})
+
+test_that("single-session mode fails ownership when the browser target never answers", {
+  withr::local_options(chromote.timeout.connect = 1)
+  rec <- local_fake_local_chrome(
+    process_fn = function(args, index) fake_process(args, listening = TRUE),
+    ws_fn = function(index) {
+      if (index %% 2L == 1L) {
+        page_target_ws(index)
+      } else {
+        fake_websocket(respond = NULL)
+      }
+    }
+  )
+
+  err <- tryCatch(Chromote$new(multi_session = FALSE), error = identity)
+
+  expect_s3_class(err, "error_no_available_port")
+  expect_s3_class(err$parent, "chromote_error_browser_ownership")
+  expect_s3_class(err$parent$parent, "chromote_error_timeout")
+  for (proc in rec$processes) {
+    expect_false(proc$alive)
+  }
+  for (ws in rec$websockets) {
+    expect_identical(ws$closed, 1L)
+  }
+})
+
+test_that("a real local browser works in single-session mode", {
+  skip_if_no_chromote()
+
+  b <- Chromote$new(multi_session = FALSE)
+  withr::defer(b$close())
+
+  expect_s3_class(b, "Chromote")
+  expect_true(b$get_browser()$get_process()$is_alive())
+})

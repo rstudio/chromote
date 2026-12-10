@@ -263,6 +263,18 @@ local_fake_local_chrome <- function(
         return(jsonlite::fromJSON(txt, ...))
       }
       port <- sub(".*127\\.0\\.0\\.1:([0-9]+).*", "\\1", txt)
+      if (grepl("/json$", txt)) {
+        # The target list, as `fromJSON()` simplifies it: browser UI and
+        # service worker targets sit alongside the page.
+        return(data.frame(
+          type = c("browser_ui", "service_worker", "page"),
+          webSocketDebuggerUrl = sprintf(
+            "ws://127.0.0.1:%s/devtools/page/%s",
+            port,
+            c("ui", "worker", "page")
+          )
+        ))
+      }
       list(
         webSocketDebuggerUrl = sprintf(
           "ws://127.0.0.1:%s/devtools/browser/x",

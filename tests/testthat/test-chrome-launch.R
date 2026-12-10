@@ -631,7 +631,9 @@ test_that("cleanup kills a descendant that outlives its wrapper's SIGTERM", {
   child <- NULL
   for (i in 1:50) {
     child <- ps::ps_children(ps::ps_handle(pid = process$get_pid()))
-    if (length(child) > 0) break
+    if (length(child) > 0) {
+      break
+    }
     Sys.sleep(0.1)
   }
   skip_if(length(child) == 0, "wrapper never spawned its child")

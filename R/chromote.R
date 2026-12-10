@@ -80,16 +80,15 @@ Chromote <- R6Class(
     #'   connection is complete.
     connect = function(multi_session = TRUE, wait_ = TRUE) {
       if (multi_session) {
-        chrome_info <- fromJSON(self$url("/json/version"))
+        ws_url <- fromJSON(self$url("/json/version"))$webSocketDebuggerUrl
       } else {
-        chrome_info <- fromJSON(self$url("/json"))
+        # `/json` lists every target (pages, iframes, service workers, browser
+        # UI, ...); single-session mode talks to one page.
+        ws_url <- page_target_ws_url(fromJSON(self$url("/json")))
       }
 
       with_loop(private$child_loop, {
-        private$ws <- WebSocket$new(
-          chrome_info$webSocketDebuggerUrl,
-          autoConnect = FALSE
-        )
+        private$ws <- WebSocket$new(ws_url, autoConnect = FALSE)
 
         if (!is.null(private$attempt)) {
           chrome_attempt_register_ws(private$attempt, private$ws)
@@ -592,27 +591,14 @@ Chromote <- R6Class(
       expected_pid <- private$browser$get_process()$get_pid()
 
       result <- tryCatch(
-        # Like connect(), the request runs in the child loop's context so the
-        # response's promise callbacks are scheduled on the loop that
-        # wait_for() runs.
-        with_loop(
-          private$child_loop,
-          {
-            # Read availability from the attempt's own freshly fetched
-            # protocol, not from the grafted binding: a failed previous
-            # attempt's domains are not removed from `self`, so
-            # `self$SystemInfo` alone could name a stale method.
-            system_info <- self$protocol$SystemInfo
-            if (
-              is.null(system_info) || !is.function(system_info$getProcessInfo)
-            ) {
-              stop(
-                "the browser's protocol does not expose SystemInfo.getProcessInfo"
-              )
-            }
-            system_info$getProcessInfo(wait_ = TRUE)
-          }
-        ),
+        if (private$multi_session) {
+          private$request_process_info()
+        } else {
+          # The session's own connection is a page target, which does not
+          # support SystemInfo.getProcessInfo, so ask the browser target
+          # directly.
+          private$request_process_info_from_browser_target()
+        },
         error = identity
       )
 
@@ -652,6 +638,87 @@ Chromote <- R6Class(
       }
 
       invisible(TRUE)
+    },
+
+    # Sends SystemInfo.getProcessInfo over the session's own connection, which
+    # is a browser target in multi-session mode.
+    request_process_info = function() {
+      # Like connect(), the request runs in the child loop's context so the
+      # response's promise callbacks are scheduled on the loop that wait_for()
+      # runs.
+      with_loop(private$child_loop, {
+        # Read availability from the attempt's own freshly fetched protocol,
+        # not from the grafted binding: a failed previous attempt's domains
+        # are not removed from `self`, so `self$SystemInfo` alone could name
+        # a stale method.
+        system_info <- self$protocol$SystemInfo
+        if (is.null(system_info) || !is.function(system_info$getProcessInfo)) {
+          stop(
+            "the browser's protocol does not expose SystemInfo.getProcessInfo"
+          )
+        }
+        system_info$getProcessInfo(wait_ = TRUE)
+      })
+    },
+
+    # Sends the same request over a short-lived connection to the browser
+    # target, for sessions whose own connection is a page target. The
+    # connection exists only for this one read-only request and is always
+    # closed before returning, whether or not the request succeeds.
+    request_process_info_from_browser_target = function() {
+      ws_url <- fromJSON(self$url("/json/version"))$webSocketDebuggerUrl
+      timeout <- chromote_timeout("connect")
+      request_id <- 1L
+
+      with_loop(private$child_loop, {
+        ws <- WebSocket$new(ws_url, autoConnect = FALSE)
+        on.exit(
+          try(
+            if (ws$readyState() %in% c(0L, 1L)) ws$close(),
+            silent = TRUE
+          ),
+          add = TRUE
+        )
+
+        p <- promise_resolve(TRUE)$then(function(value) {
+          promise_timeout(
+            promise(function(resolve, reject) {
+              ws$onMessage(function(event) {
+                msg <- from_json(event$data)
+                if (!identical(as.integer(msg$id), request_id)) {
+                  return()
+                }
+                if (!is.null(msg$error)) {
+                  reject(simpleError(msg$error$message %||% "request failed"))
+                } else {
+                  resolve(msg$result)
+                }
+              })
+              ws$onClose(function(event) {
+                reject(simpleError(
+                  "the browser closed the connection before it answered"
+                ))
+              })
+              ws$onOpen(function(event) {
+                ws$send(toJSON(
+                  list(id = request_id, method = "SystemInfo.getProcessInfo"),
+                  auto_unbox = TRUE
+                ))
+              })
+            }),
+            timeout = timeout,
+            timeout_message = paste0(
+              "Chromote: timed out waiting for the browser to identify itself. ",
+              "Use `options(chromote.timeout.connect = <larger value>)` ",
+              "to increase the timeout."
+            ),
+            timeout_class = chromote_error_class("connect_timeout", "timeout")
+          )
+        })
+
+        ws$connect()
+        self$wait_for(p)
+      })
     },
 
     # =========================================================================
@@ -863,6 +930,28 @@ pid_is_descendant <- function(expected_pid, observed_pid, max_depth = 4L) {
 
 ps_available <- function() {
   requireNamespace("ps", quietly = TRUE)
+}
+
+# The WebSocket URL of the page to control from a `/json` target list (as
+# parsed by `fromJSON()`: a data frame with one row per target). Targets other
+# than pages cannot be driven as a session, and a page another client is
+# already attached to has no `webSocketDebuggerUrl`.
+page_target_ws_url <- function(targets) {
+  urls <- NULL
+  if (
+    is.data.frame(targets) &&
+      all(c("type", "webSocketDebuggerUrl") %in% names(targets))
+  ) {
+    urls <- targets$webSocketDebuggerUrl[targets$type == "page"]
+    urls <- urls[!is.na(urls) & nzchar(urls)]
+  }
+  if (length(urls) == 0) {
+    rlang::abort(
+      "The browser does not have a page target that chromote can connect to.",
+      class = chromote_error_class("no_page_target")
+    )
+  }
+  urls[[1]]
 }
 
 # Pids of the direct children of process `pid`.
