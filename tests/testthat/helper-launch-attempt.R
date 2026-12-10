@@ -15,13 +15,15 @@ fake_process <- function(
   error_logs = character(),
   stdout_logs = character(),
   listening = FALSE,
-  port = fake_process_port(args)
+  port = fake_process_port(args),
+  pid = 12345L
 ) {
   state <- new.env(parent = emptyenv())
   state$alive <- alive
   state$calls <- character()
   state$args <- args
   state$port <- port
+  state$pid <- pid
 
   error_file <- tempfile("fake-chrome-stderr-")
   output_file <- tempfile("fake-chrome-stdout-")
@@ -57,7 +59,7 @@ fake_process <- function(
       record("wait")
       invisible(!state$alive)
     },
-    get_pid = function() 12345L,
+    get_pid = function() state$pid,
     get_cmdline = function() c("/fake/chrome", state$args),
     get_error_file = function() error_file,
     get_output_file = function() output_file
@@ -76,21 +78,79 @@ fake_process_actions <- function(state) {
   state$calls[state$calls != "is_alive"]
 }
 
-# A stand-in for `websocket::WebSocket`. Sent messages are recorded so tests can
-# assert that no CDP command (such as `Browser.close`) was sent.
-fake_websocket <- function(open = TRUE, connect_error = NULL) {
+# A stand-in for `websocket::WebSocket`. Sent messages are recorded so tests
+# can assert that no CDP command (such as `Browser.close`) was sent.
+#
+# `respond` maps a received CDP command to its fake result. It is called as
+# `respond(method, params, id)` and returns:
+# * a list: delivered to chromote as the command's `result` payload;
+# * a `fake_cdp_error()`: delivered as a CDP error response;
+# * NULL: no response is ever delivered (the command is left unanswered, e.g.
+#   to drive chromote's own command timeout).
+#
+# The default answers `SystemInfo.getProcessInfo` with the browser process id
+# used by `fake_process()` (matching pids, so the ownership check passes).
+# Other commands are left unanswered by default.
+fake_cdp_error <- function(message, code = -32601L) {
+  structure(list(message = message, code = code), class = "fake_cdp_error")
+}
+
+default_cdp_responder <- function(pid = 12345) {
+  function(method, params, id) {
+    if (identical(method, "SystemInfo.getProcessInfo")) {
+      list(processInfo = list(list(type = "browser", id = pid, cpuTime = 0)))
+    }
+  }
+}
+
+fake_websocket <- function(
+  open = TRUE,
+  connect_error = NULL,
+  respond = default_cdp_responder()
+) {
   # Callers often compute these from a per-attempt index; fix them now.
   force(open)
   force(connect_error)
+  force(respond)
   state <- new.env(parent = emptyenv())
   state$ready <- 0L
   state$on_open <- NULL
+  state$on_message <- NULL
+  # The loop chromote's promises run on: the fake is created inside
+  # `with_loop(private$child_loop, ...)`, so that is the current loop here.
+  state$loop <- later::current_loop()
   state$sent <- character()
+  state$methods <- character()
   state$closed <- 0L
   state$urls <- character()
 
+  deliver_response <- function(msg) {
+    if (is.null(respond)) {
+      return()
+    }
+    res <- respond(msg$method, msg$params, msg$id)
+    if (is.null(res)) {
+      return()
+    }
+    payload <- if (inherits(res, "fake_cdp_error")) {
+      list(id = msg$id, error = list(code = res$code, message = res$message))
+    } else {
+      list(id = msg$id, result = res)
+    }
+    json <- jsonlite::toJSON(payload, auto_unbox = TRUE, null = "null")
+    later::later(
+      function() {
+        if (!is.null(state$on_message)) state$on_message(list(data = json))
+      },
+      loop = state$loop
+    )
+  }
+
   state$ws <- list(
-    onMessage = function(callback) invisible(),
+    onMessage = function(callback) {
+      state$on_message <- callback
+      invisible()
+    },
     onOpen = function(callback) {
       state$on_open <- callback
       if (state$ready == 1L) callback(list())
@@ -108,6 +168,9 @@ fake_websocket <- function(open = TRUE, connect_error = NULL) {
     },
     send = function(txt) {
       state$sent <- c(state$sent, txt)
+      msg <- jsonlite::fromJSON(txt, simplifyVector = FALSE)
+      state$methods <- c(state$methods, msg$method)
+      deliver_response(msg)
       invisible()
     },
     readyState = function() state$ready,
@@ -121,27 +184,36 @@ fake_websocket <- function(open = TRUE, connect_error = NULL) {
 }
 
 # The smallest protocol that satisfies `Chromote` initialization and keeps the
-# default listener registration working.
-fake_protocol_spec <- function() {
-  list(
-    domains = list(
-      list(
-        domain = "Target",
-        events = list(list(name = "detachedFromTarget"))
-      ),
-      list(
-        domain = "Browser",
-        commands = list(list(name = "close"))
-      )
+# default listener registration working. `system_info = FALSE` produces a spec
+# without the SystemInfo domain, so the ownership check finds the identity
+# method unavailable.
+fake_protocol_spec <- function(system_info = TRUE) {
+  domains <- list(
+    list(
+      domain = "Target",
+      events = list(list(name = "detachedFromTarget"))
+    ),
+    list(
+      domain = "Browser",
+      commands = list(list(name = "close"))
     )
   )
+  if (system_info) {
+    domains <- c(domains, list(
+      list(
+        domain = "SystemInfo",
+        commands = list(list(name = "getProcessInfo"))
+      )
+    ))
+  }
+  list(domains = domains)
 }
 
 # Installs fakes for everything a local `Chromote$new()` touches and returns a
 # recorder.
 #
 # * `process_fn(args, index)` returns a `fake_process()` state for the nth spawn
-#   (default: a live process that serves its DevTools endpoint).
+#   (default: a live process with pid 12345 that serves its DevTools endpoint).
 # * `ws_fn(index)` returns a `fake_websocket()` state for the nth WebSocket.
 # * `protocol_fn(index)` is called for the nth protocol fetch and may error.
 #
@@ -172,6 +244,12 @@ local_fake_local_chrome <- function(
     chrome_port_has_listener = function(port) FALSE,
     chrome_protocol_endpoint_ready = function(port) TRUE,
     fromJSON = function(txt, ...) {
+      # WebSocket message payloads are JSON; only the DevTools endpoint fetches
+      # (`/json/version`, `/json`) pass a URL, which the fake answers with a
+      # debugger URL on the same port.
+      if (grepl("^\\s*[{[]", txt)) {
+        return(jsonlite::fromJSON(txt, ...))
+      }
       port <- sub(".*127\\.0\\.0\\.1:([0-9]+).*", "\\1", txt)
       list(webSocketDebuggerUrl = sprintf("ws://127.0.0.1:%s/devtools/browser/x", port))
     },
