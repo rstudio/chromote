@@ -632,7 +632,14 @@ Chromote <- R6Class(
         )
       }
 
-      if (observed_pid != as.numeric(expected_pid)) {
+      # An exact match is the common case and never touches `ps`. A launcher
+      # such as xvfb-run starts the browser as a descendant of the process
+      # chromote spawned, so a different pid is still owned when it belongs to
+      # that process's tree; only a mismatch outside the tree is foreign.
+      if (
+        observed_pid != as.numeric(expected_pid) &&
+          !pid_is_descendant(expected_pid, observed_pid)
+      ) {
         chromote_ownership_error(
           problem = paste(
             "the endpoint's browser process is not the process chromote launched."
@@ -810,6 +817,56 @@ chromote_browser_pid_from_process_info <- function(result) {
   }
 
   as.numeric(pid)
+}
+
+# Whether `observed_pid` is a descendant of `expected_pid`, found by walking
+# the process tree with the suggested {ps} package. Only used after the
+# endpoint's pid failed to equal the spawned process's pid, so the walk adds
+# nothing to the common path.
+#
+# The walk visits children level by level and stops after `max_depth` levels
+# (browser launchers such as xvfb-run are shallow wrappers), so it is bounded
+# even for a deep or cyclic process listing. Anything that prevents a
+# definite "yes" returns FALSE, which keeps the strict ownership failure: {ps}
+# not installed, the expected process gone, or any error while listing
+# children.
+pid_is_descendant <- function(expected_pid, observed_pid, max_depth = 4L) {
+  if (!ps_available()) {
+    return(FALSE)
+  }
+
+  tryCatch(
+    {
+      target <- as.integer(observed_pid)
+      frontier <- as.integer(expected_pid)
+      seen <- frontier
+
+      for (depth in seq_len(max_depth)) {
+        children <- unique(unlist(lapply(frontier, process_child_pids)))
+        if (target %in% children) {
+          return(TRUE)
+        }
+        frontier <- setdiff(children, seen)
+        if (length(frontier) == 0L) {
+          break
+        }
+        seen <- c(seen, frontier)
+      }
+
+      FALSE
+    },
+    error = function(e) FALSE
+  )
+}
+
+ps_available <- function() {
+  requireNamespace("ps", quietly = TRUE)
+}
+
+# Pids of the direct children of process `pid`.
+process_child_pids <- function(pid) {
+  children <- ps::ps_children(ps::ps_handle(pid = pid))
+  vapply(children, ps::ps_pid, integer(1))
 }
 
 # A retryable ownership-check failure for a local launch attempt. The
