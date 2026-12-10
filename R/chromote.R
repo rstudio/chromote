@@ -35,33 +35,46 @@ Chromote <- R6Class(
     ) {
       self$default_timeout <- chromote_timeout("command")
 
-      private$browser <- browser
       private$auto_events <- auto_events
       private$multi_session <- multi_session
 
-      private$command_callbacks <- fastmap()
+      if (missing(browser)) {
+        # Default local browser: the launch and the initial connection form one
+        # attempt per candidate port, so a failure anywhere in between cleans
+        # up the process this attempt spawned before the next port is tried.
+        path <- find_chrome()
+        if (is.null(path)) {
+          stop("Invalid path to Chrome")
+        }
+        args <- get_chrome_args()
 
-      # Use a private event loop to drive the websocket
-      private$child_loop <- create_loop(parent = current_loop())
-
-      p <- self$connect(multi_session = multi_session, wait_ = FALSE)
-
-      # Populate methods while the connection is being established.
-      protocol_spec <- jsonlite::fromJSON(
-        self$url("/json/protocol"),
-        simplifyVector = FALSE
-      )
-      self$protocol <- process_protocol(protocol_spec, self$.__enclos_env__)
-      lockBinding("protocol", self)
-      # self$protocol is a list of domains, each of which is a list of
-      # methods. Graft the entries from self$protocol onto self
-      list2env(self$protocol, self)
-
-      private$event_manager <- EventManager$new(self)
-
-      self$wait_for(p)
-
-      private$register_default_event_listeners()
+        with_random_port(function(port) {
+          attempt <- chrome_attempt_new()
+          with_chrome_attempt(attempt, {
+            browser <- Chrome$new(
+              path,
+              args,
+              .launch = function(path, args) {
+                launch_chrome_impl(path, args, port, attempt)
+              }
+            )
+            private$initialize_attempt(browser, attempt)
+          })
+          TRUE
+        })
+      } else {
+        # A supplied browser is a single attempt. It was not launched here, so
+        # there is no process-creation loop, and a remote browser is never
+        # registered for process cleanup.
+        attempt <- chrome_attempt_new()
+        if (browser$is_local()) {
+          chrome_attempt_register_process(attempt, browser$get_process())
+        }
+        with_chrome_attempt(
+          attempt,
+          private$initialize_attempt(browser, attempt)
+        )
+      }
     },
 
     #' @description Re-connect the websocket to the browser. The Chrome browser
@@ -82,6 +95,10 @@ Chromote <- R6Class(
           chrome_info$webSocketDebuggerUrl,
           autoConnect = FALSE
         )
+
+        if (!is.null(private$attempt)) {
+          chrome_attempt_register_ws(private$attempt, private$ws)
+        }
 
         private$ws$onMessage(private$on_message)
 
@@ -517,6 +534,60 @@ Chromote <- R6Class(
     ws = NULL,
 
     # =========================================================================
+    # Initialization attempts
+    # =========================================================================
+
+    # The attempt (see `chrome_attempt_new()`) currently initializing, if any.
+    attempt = NULL,
+
+    # Runs the whole initial connection for `browser` under `attempt`, from a
+    # clean slate. The caller owns the attempt guard; this disarms it as its
+    # final step, once the connection and verification have succeeded. Any
+    # earlier error leaves the attempt armed so the guard cleans it up.
+    initialize_attempt = function(browser, attempt) {
+      private$attempt <- attempt
+      on.exit(private$attempt <- NULL, add = TRUE)
+
+      # Reset everything a previous failed attempt may have left behind.
+      private$browser <- browser
+      private$ws <- NULL
+      private$last_msg_id <- 0
+      private$command_callbacks <- fastmap()
+      private$event_manager <- NULL
+      private$sessions <- list()
+      private$child_loop <- create_loop(parent = current_loop())
+      chrome_attempt_register_loop(attempt, private$child_loop)
+
+      p <- self$connect(multi_session = private$multi_session, wait_ = FALSE)
+
+      # Populate methods while the connection is being established.
+      protocol_spec <- chromote_fetch_protocol(self$url("/json/protocol"))
+      self$protocol <- process_protocol(protocol_spec, self$.__enclos_env__)
+      # self$protocol is a list of domains, each of which is a list of
+      # methods. Graft the entries from self$protocol onto self
+      list2env(self$protocol, self)
+
+      private$event_manager <- EventManager$new(self)
+
+      self$wait_for(p)
+
+      private$verify_attempt(attempt)
+
+      private$register_default_event_listeners()
+
+      # Only now is the attempt complete, so only now is `protocol` fixed.
+      lockBinding("protocol", self)
+      chrome_attempt_disarm(attempt)
+      invisible(self)
+    },
+
+    # Hook that runs after the initial handshake and before the attempt is
+    # accepted. It is a no-op for now; an error here fails the attempt.
+    verify_attempt = function(attempt) {
+      invisible(TRUE)
+    },
+
+    # =========================================================================
     # Browser commands
     # =========================================================================
     last_msg_id = 0,
@@ -624,6 +695,10 @@ Chromote <- R6Class(
     child_loop = NULL
   )
 )
+
+chromote_fetch_protocol <- function(url) {
+  jsonlite::fromJSON(url, simplifyVector = FALSE)
+}
 
 globals$default_chromote <- NULL
 
