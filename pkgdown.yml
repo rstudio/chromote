@@ -1,6 +1,6 @@
-pandoc: 3.1.11
-pkgdown: 2.1.1.9000
-pkgdown_sha: 62d5c5a0fc12899aae97f6ce14018d2784bf308b
+pandoc: 3.8.3
+pkgdown: 2.2.1.9000
+pkgdown_sha: f69b62a7e74b58b42170284b6f3f56c674e7a3f8
 articles:
   chromote: chromote.html
   commands-and-events: commands-and-events.html
@@ -13,9 +13,10 @@ articles:
   example-loading-page: example-loading-page.html
   example-remote-hosts: example-remote-hosts.html
   example-screenshot: example-screenshot.html
+  github-actions: github-actions.html
   sync-async: sync-async.html
   which-chrome: which-chrome.html
-last_built: 2025-04-24T12:51Z
+last_built: 2026-12-10T15:35Z
 urls:
   reference: https://rstudio.github.io/chromote/reference
   article: https://rstudio.github.io/chromote/articles
