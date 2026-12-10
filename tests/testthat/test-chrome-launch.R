@@ -322,9 +322,15 @@ test_that("an alive browser that advertises only an IPv6 endpoint is cleaned up 
     }
   )
 
-  expect_error(
+  err <- expect_error(
     launch_chrome("/path/to/chrome", args = character()),
     class = "error_no_available_port"
+  )
+  # The attempts must fail by reaching the endpoint timeout, not by an
+  # option-validation error raised before polling starts.
+  expect_match(
+    paste(conditionMessage(err), conditionMessage(err$parent %||% err)),
+    "debugging port not open after 0.2 seconds"
   )
 
   expect_length(rec$processes, 10)
@@ -600,4 +606,41 @@ test_that("sandbox failures produce remediation advice", {
     chrome_sandbox_advice("No usable sandbox! Update your kernel"),
     "--no-sandbox"
   )
+})
+
+test_that("cleanup kills a descendant that outlives its wrapper's SIGTERM", {
+  skip_on_cran()
+  skip_on_os("windows")
+  skip_if_not_installed("ps")
+
+  # A non-exec wrapper that dies on SIGTERM while its child ignores SIGTERM.
+  wrapper <- withr::local_tempfile(fileext = ".sh")
+  writeLines(
+    c("#!/bin/sh", "(trap '' TERM; exec sleep 300) &", "wait"),
+    wrapper
+  )
+  Sys.chmod(wrapper, "755")
+
+  process <- processx::process$new(
+    wrapper,
+    stdout = tempfile(),
+    stderr = tempfile()
+  )
+  withr::defer(process$kill())
+
+  child <- NULL
+  for (i in 1:50) {
+    child <- ps::ps_children(ps::ps_handle(pid = process$get_pid()))
+    if (length(child) > 0) break
+    Sys.sleep(0.1)
+  }
+  skip_if(length(child) == 0, "wrapper never spawned its child")
+  withr::defer(try(ps::ps_kill(child[[1]]), silent = TRUE))
+
+  attempt <- chrome_attempt_new()
+  chrome_attempt_register_process(attempt, process)
+  chrome_attempt_cleanup(attempt)
+
+  expect_false(process$is_alive())
+  expect_false(ps::ps_is_running(child[[1]]))
 })

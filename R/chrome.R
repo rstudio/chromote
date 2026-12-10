@@ -626,6 +626,11 @@ chrome_attempt_cleanup <- function(attempt) {
   }
 
   if (!is.null(process)) {
+    # A wrapper launcher can exit on SIGTERM while a descendant ignores it, and
+    # once the wrapper is gone its descendants can no longer be found. Record
+    # them while the wrapper is alive so survivors can be killed afterward.
+    descendants <- chrome_attempt_descendants(process)
+
     try(
       if (process$is_alive()) {
         process$signal(tools::SIGTERM)
@@ -641,12 +646,44 @@ chrome_attempt_cleanup <- function(attempt) {
     )
     # Reap through the handle, including a process that had already exited.
     try(process$wait(chrome_attempt_reap_wait), silent = TRUE)
+    chrome_attempt_kill_survivors(descendants)
   }
 
   if (!is.null(loop)) {
     try(later::destroy_loop(loop), silent = TRUE)
   }
 
+  invisible()
+}
+
+# `ps` handles for every descendant of a spawned process that is still alive.
+# Handles carry the process creation time, so a recycled pid is never mistaken
+# for the original descendant. Best effort: returns an empty list when `ps` is
+# unavailable or the process cannot be inspected.
+chrome_attempt_descendants <- function(process) {
+  if (!ps_available()) {
+    return(list())
+  }
+  tryCatch(
+    {
+      if (!process$is_alive()) {
+        return(list())
+      }
+      ps::ps_children(ps::ps_handle(pid = process$get_pid()), recursive = TRUE)
+    },
+    error = function(cnd) list()
+  )
+}
+
+chrome_attempt_kill_survivors <- function(descendants) {
+  for (handle in descendants) {
+    try(
+      if (ps::ps_is_running(handle)) {
+        ps::ps_kill(handle)
+      },
+      silent = TRUE
+    )
+  }
   invisible()
 }
 
