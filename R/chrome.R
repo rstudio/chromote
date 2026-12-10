@@ -26,17 +26,34 @@ Chrome <- R6Class(
       if (is.null(path)) {
         stop("Invalid path to Chrome")
       }
-      res <- launch_chrome(path, args)
-      private$host <- "127.0.0.1"
-      private$process <- res$process
-      private$port <- res$port
-      private$path <- path
+      private$adopt(path, launch_chrome(path, args))
     },
     #' @description Browser application path
     get_path = function() private$path
   ),
   private = list(
-    path = NULL
+    path = NULL,
+    # Takes ownership of an already launched browser, so that every way of
+    # constructing a local `Chrome` sets exactly the same fields.
+    adopt = function(path, res) {
+      private$host <- "127.0.0.1"
+      private$process <- res$process
+      private$port <- res$port
+      private$path <- path
+    }
+  )
+)
+
+# A `Chrome` whose process was already launched by `launch_chrome_impl()`.
+# `Chromote$new()` runs the launch itself so that the launch and the initial
+# connection are one guarded attempt per port. With a `NULL` classname the
+# class vector is the same as a plain `Chrome`'s, so the subclass is
+# indistinguishable from the exported class.
+ChromeLaunched <- R6Class(
+  NULL,
+  inherit = Chrome,
+  public = list(
+    initialize = function(path, res) private$adopt(path, res)
   )
 )
 
@@ -512,11 +529,186 @@ launch_chrome <- function(path = find_chrome(), args = get_chrome_args()) {
     stop("Invalid path to Chrome")
   }
 
-  res <- with_random_port(launch_chrome_impl, path = path, args = args)
-  res
+  # Used by `Chrome$new()`. Each candidate port is one attempt, so a process
+  # that never serves a usable endpoint is cleaned up before the next port.
+  # `Chromote$new()` runs its own loop, covering the connection as well.
+  with_random_port(
+    function(port) {
+      attempt <- chrome_attempt_new()
+      with_chrome_attempt(attempt, {
+        res <- launch_chrome_impl(path, args, port, attempt)
+        chrome_attempt_disarm(attempt)
+        res
+      })
+    }
+  )
 }
 
-launch_chrome_impl <- function(path, args, port) {
+# =============================================================================
+# Local launch attempts
+# =============================================================================
+#
+# One attempt covers everything chromote does for a single candidate port:
+# spawning the process, discovering its DevTools endpoint and, for `Chromote`,
+# the WebSocket handshake and verification. The attempt records what it created
+# and a guard (`with_chrome_attempt()`) cleans up exactly that if the attempt
+# fails, is interrupted, or exits any other way before `chrome_attempt_disarm()`.
+#
+# Cleanup uses only the registered process handle and WebSocket. It never sends
+# `Browser.close` or another CDP command, because the endpoint is not yet known
+# to belong to the process chromote started.
+chrome_attempt_new <- function() {
+  attempt <- new.env(parent = emptyenv())
+  attempt$armed <- TRUE
+  attempt$process <- NULL
+  attempt$ws <- NULL
+  attempt$loop <- NULL
+  attempt
+}
+
+chrome_attempt_register_process <- function(attempt, process) {
+  attempt$process <- process
+  invisible(attempt)
+}
+
+chrome_attempt_register_ws <- function(attempt, ws) {
+  attempt$ws <- ws
+  invisible(attempt)
+}
+
+chrome_attempt_register_loop <- function(attempt, loop) {
+  attempt$loop <- loop
+  invisible(attempt)
+}
+
+# Keep the process and connection alive; they now belong to the caller.
+chrome_attempt_disarm <- function(attempt) {
+  attempt$armed <- FALSE
+  attempt$process <- NULL
+  attempt$ws <- NULL
+  attempt$loop <- NULL
+  invisible(attempt)
+}
+
+with_chrome_attempt <- function(attempt, code) {
+  on.exit(chrome_attempt_cleanup(attempt), add = TRUE)
+  code
+}
+
+# Time to wait after SIGTERM before killing, and after the kill before giving up
+# on reaping, in milliseconds.
+chrome_attempt_term_grace <- 2000
+chrome_attempt_reap_wait <- 1000
+
+# Idempotent; does nothing once disarmed. Each step is isolated so that a
+# failure in one never skips the others or masks the error that ended the
+# attempt.
+chrome_attempt_cleanup <- function(attempt) {
+  if (!isTRUE(attempt$armed)) {
+    return(invisible())
+  }
+  attempt$armed <- FALSE
+
+  ws <- attempt$ws
+  process <- attempt$process
+  loop <- attempt$loop
+  attempt$ws <- NULL
+  attempt$process <- NULL
+  attempt$loop <- NULL
+
+  if (!is.null(ws)) {
+    try(
+      if (ws$readyState() %in% c(0L, 1L)) {
+        ws$close()
+      },
+      silent = TRUE
+    )
+  }
+
+  if (!is.null(process)) {
+    # A wrapper launcher can exit on SIGTERM while a descendant ignores it, and
+    # once the wrapper is gone its descendants can no longer be found. Record
+    # them while the wrapper is alive so survivors can be killed afterward.
+    descendants <- chrome_attempt_descendants(process)
+
+    try(
+      if (process$is_alive()) {
+        process$signal(tools::SIGTERM)
+        process$wait(chrome_attempt_term_grace)
+      },
+      silent = TRUE
+    )
+    try(
+      if (process$is_alive()) {
+        process$kill()
+      },
+      silent = TRUE
+    )
+    # Reap through the handle, including a process that had already exited.
+    try(process$wait(chrome_attempt_reap_wait), silent = TRUE)
+    chrome_attempt_kill_survivors(descendants)
+  }
+
+  if (!is.null(loop)) {
+    try(later::destroy_loop(loop), silent = TRUE)
+  }
+
+  invisible()
+}
+
+# `ps` handles for every descendant of a spawned process that is still alive.
+# Handles carry the process creation time, so a recycled pid is never mistaken
+# for the original descendant. Best effort: returns an empty list when `ps` is
+# unavailable or the process cannot be inspected.
+chrome_attempt_descendants <- function(process) {
+  if (!ps_available()) {
+    return(list())
+  }
+  tryCatch(
+    {
+      if (!process$is_alive()) {
+        return(list())
+      }
+      ps::ps_children(ps::ps_handle(pid = process$get_pid()), recursive = TRUE)
+    },
+    error = function(cnd) list()
+  )
+}
+
+chrome_attempt_kill_survivors <- function(descendants) {
+  for (handle in descendants) {
+    try(
+      if (ps::ps_is_running(handle)) {
+        ps::ps_kill(handle)
+      },
+      silent = TRUE
+    )
+  }
+  invisible()
+}
+
+# Whether the DevTools protocol endpoint answers. The request is bounded by
+# `timeout` seconds (the remaining polling budget), so a listener that accepts
+# the connection but never responds cannot outlast the caller's deadline.
+# Any failure, including a timeout, is signaled as an error so that the caller
+# keeps polling until its own deadline.
+chrome_protocol_endpoint_ready <- function(port, timeout = 1) {
+  timeout_ms <- max(1L, as.integer(ceiling(timeout * 1000)))
+  handle <- curl::new_handle(
+    timeout_ms = timeout_ms,
+    connecttimeout_ms = timeout_ms
+  )
+  response <- curl::curl_fetch_memory(
+    sprintf("http://127.0.0.1:%d/json/protocol", port),
+    handle = handle
+  )
+  if (!identical(response$status_code, 200L)) {
+    stop("the DevTools protocol endpoint did not return HTTP 200")
+  }
+  TRUE
+}
+
+launch_chrome_impl <- function(path, args, port, attempt) {
   # Create temp locations for logs, crashes, and profiles, grouped by launch
   tmp_session <- tempfile("chrome-", fileext = "%s")
   path_dir_crash <- sprintf(tmp_session, "-crashpad")
@@ -528,6 +720,17 @@ launch_chrome_impl <- function(path, args, port) {
     args <- c(
       paste0("--user-data-dir=", sprintf(tmp_session, "-profile")),
       args
+    )
+  }
+
+  # Skip candidates that already have a listener before spawning Chrome.
+  if (port_has_listener(port)) {
+    rlang::abort(
+      sprintf(
+        "Port 127.0.0.1:%d already has a listener, so it cannot be used for Chrome's debugging port.",
+        port
+      ),
+      class = chromote_error_class("port_occupied")
     )
   }
 
@@ -557,6 +760,7 @@ launch_chrome_impl <- function(path, args, port) {
       )
     }
   )
+  chrome_attempt_register_process(attempt, p)
 
   connected <- FALSE
   timeout <- chromote_timeout("connect")
@@ -569,12 +773,8 @@ launch_chrome_impl <- function(path, args, port) {
 
       # If the debugging port is open, the browser relaunched itself and a
       # child process holds the port; retrying would orphan more browsers
-      # (#243). A "bind() returned an error" message means a genuine port
-      # conflict, which should still be retried.
-      if (
-        !grepl("bind() returned an error", error_logs, fixed = TRUE) &&
-          chrome_wait_for_debug_port(port)
-      ) {
+      # (#243).
+      if (chrome_wait_for_debug_port(port)) {
         rlang::abort(
           c(
             sprintf(
@@ -592,34 +792,50 @@ launch_chrome_impl <- function(path, args, port) {
         )
       }
 
+      # Every other early exit recurs on every candidate port, so stop the
+      # port search with the browser's own diagnostics. A message that merely
+      # looks like a port conflict (e.g. a bind failure in the browser's
+      # logs) does not change this: the process is gone and no browser
+      # serves the port.
       verify <- chrome_verify()
 
-      stop(
-        "Failed to start chrome. ",
+      msg <- "Failed to start Chrome. "
+      msg <- c(
+        msg,
         if (verify$status == 0) {
           "Chrome is available on your system, so this error may be a configuration issue. "
         } else {
           "Chrome does not appear to be runnable on your system. "
         },
-        "Try `chromote_info()` to check and verify your settings. ",
-        if (!is.null(sandbox_advice <- chrome_sandbox_advice(error_logs))) {
-          paste0("\n\n", sandbox_advice)
-        },
-        if (nzchar(error_logs)) {
+        "Try `chromote_info()` to check and verify your settings. "
+      )
+      sandbox_advice <- chrome_sandbox_advice(error_logs)
+      if (!is.null(sandbox_advice)) {
+        msg <- c(msg, "\n\n", sandbox_advice)
+      }
+      if (nzchar(error_logs)) {
+        msg <- c(
+          msg,
           sprintf(
             "\nLog file: %s\nError:\n%s",
             error_logs_path,
             trimws(error_logs)
           )
-        } else {
-          "No error messages were logged."
-        },
-        if (file.info(stdout_file)$size > 0) {
-          paste0(
-            "\nThe following log file may contain more information:\n",
-            stdout_file
-          )
-        }
+        )
+      } else {
+        msg <- c(msg, "No error messages were logged.")
+      }
+      if (file.info(stdout_file)$size > 0) {
+        msg <- c(
+          msg,
+          "\nThe following log file may contain more information:\n",
+          stdout_file
+        )
+      }
+
+      rlang::abort(
+        paste0(msg, collapse = ""),
+        class = chromote_error_class("stop_port_search", legacy = TRUE)
       )
     }
 
@@ -642,13 +858,16 @@ launch_chrome_impl <- function(path, args, port) {
           stop()
         }
 
-        con <- url(paste0("http://127.0.0.1:", port, "/json/protocol"), "rb")
-        if (!isOpen(con)) {
+        if (
+          !chrome_protocol_endpoint_ready(
+            port,
+            as.numeric(end - Sys.time(), units = "secs")
+          )
+        ) {
           break
         } # Failed to connect
 
         connected <- TRUE
-        close(con)
       },
       warning = function(e) {},
       error = function(e) {}
@@ -658,9 +877,24 @@ launch_chrome_impl <- function(path, args, port) {
   }
 
   if (!connected) {
+    # The process is alive but never served a usable endpoint. The attempt
+    # guard cleans it up and a fresh candidate port is tried. The browser's
+    # logs stay attached to the error so that an exhausted port search can
+    # still show them.
+    error_logs_path <- p$get_error_file()
+    stdout_file <- p$get_output_file()
     rlang::abort(
-      paste("Chrome debugging port not open after", timeout, "seconds."),
-      class = chromote_error_class("stop_port_search", legacy = TRUE)
+      c(
+        paste("Chrome debugging port not open after", timeout, "seconds."),
+        sprintf("Browser log file: %s", error_logs_path),
+        if (file.info(stdout_file)$size > 0) {
+          sprintf(
+            "The following log file may contain more information: %s",
+            stdout_file
+          )
+        }
+      ),
+      class = chromote_error_class("launch_timeout")
     )
   }
 

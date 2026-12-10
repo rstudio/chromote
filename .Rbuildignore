@@ -2,6 +2,7 @@
 ^\.Rproj\.user$
 ^temp$
 ^chromote\.sublime-project$
+^\.agents$
 ^\.github$
 ^_pkgdown\.yml$
 ^docs$

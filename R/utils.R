@@ -30,7 +30,7 @@ chromote_timeout <- function(scope, default = 10, call = caller_env()) {
     if (is.null(value)) {
       next
     }
-    check_number_whole(
+    check_number_decimal(
       value,
       min = 0,
       allow_infinite = TRUE,
@@ -106,6 +106,17 @@ truncate <- function(x, n = 1000, message = "[truncated]") {
 }
 
 # =============================================================================
+# JSON
+# =============================================================================
+
+# Parse JSON text (or fetch and parse a URL) into nested lists, without
+# simplifying vectors. Used for DevTools protocol specs and CDP messages,
+# where the structure must be preserved exactly.
+from_json <- function(txt) {
+  jsonlite::fromJSON(txt, simplifyVector = FALSE)
+}
+
+# =============================================================================
 # Protocol-related stuff
 # =============================================================================
 
@@ -171,8 +182,9 @@ browse_url <- function(path, chromote) {
 #' 3. If `startup()` fails with an error classed with errors in `stop_on`,
 #'    (`error_stop_port_search` or `system_command_error` by default), we stop
 #'    the port search and rethrow the fatal error.
-#' 4. If we try `n` random ports, the port search stops with an informative
-#'    error that includes the last port attempt error.
+#' 4. If we try `n` random ports, the port search stops with an error whose
+#'    message is the last port attempt's detailed condition, which is also
+#'    kept as the error's parent.
 #'
 #' @param startup A function that takes a `port` argument, where `port` will be
 #'   randomly selected. When successful, `startup()` should return a non-NULL
@@ -237,11 +249,47 @@ with_random_port <- function(
     }
   }
 
+  # Exhausted: keep the final attempt's detailed condition as the parent and
+  # take its message as the top-level message, so users see the real launch
+  # error and its logs instead of a generic unavailable-port message.
   rlang::abort(
-    "Cannot find an available port. Please try again.",
+    if (is.null(err_port)) {
+      "Cannot find an available port. Please try again."
+    } else {
+      conditionMessage(err_port)
+    },
     class = chromote_error_class("no_available_port", legacy = TRUE),
     parent = err_port
   )
+}
+
+# Whether something already listens on 127.0.0.1:<port>. Opening a client
+# connection means the candidate port is occupied; any failure to establish
+# one leaves it eligible. This is a probe, not a reservation: a browser that
+# stays alive can still lose the port to another process between the probe
+# and its bind, which the port-search retry tolerates. The tolerance does not
+# extend to an exited process: an early exit is fatal to the port search
+# (browser-relaunch or stop-port-search) regardless of any bind-looking text
+# in its logs. A successful probe connection is always closed again.
+port_has_listener <- function(port) {
+  con <- tryCatch(
+    suppressWarnings(
+      socketConnection(
+        host = "127.0.0.1",
+        port = port,
+        server = FALSE,
+        open = "r+b",
+        blocking = TRUE,
+        timeout = 0.5
+      )
+    ),
+    error = function(e) NULL
+  )
+  if (is.null(con)) {
+    return(FALSE)
+  }
+  on.exit(try(close(con), silent = TRUE), add = TRUE)
+  TRUE
 }
 
 # Ports that are considered unsafe by Chrome

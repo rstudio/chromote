@@ -24,6 +24,26 @@ test_that("with_random_port() tries expected number of ports in range", {
   expect_true(all(tried_ports <= max))
 })
 
+test_that("with_random_port() exhaustion keeps the final attempt's message and parent", {
+  fail_port <- function(port) {
+    rlang::abort(
+      sprintf("Detailed failure for port %d.", port),
+      class = "chromote_error_launch_timeout"
+    )
+  }
+
+  err <- expect_error(
+    with_random_port(fail_port, min = 2000, max = 2009, n = 10),
+    class = "error_no_available_port"
+  )
+
+  expect_true(rlang::cnd_inherits(err, "chromote_error_no_available_port"))
+  # The final attempt's condition is kept as the parent, and its detailed
+  # message replaces the generic top-level text.
+  expect_s3_class(err$parent, "chromote_error_launch_timeout")
+  expect_match(conditionMessage(err), "Detailed failure for port", fixed = TRUE)
+})
+
 test_that("with_random_port() stops trying for `error_stop_port_search` errors", {
   tried_ports <- c()
 
@@ -113,6 +133,9 @@ test_that("chromote_timeout() falls back through option tiers", {
 
   withr::local_options(chromote.timeout.connect = Inf)
   expect_equal(chromote_timeout("connect"), Inf)
+
+  withr::local_options(chromote.timeout.connect = 0.5)
+  expect_equal(chromote_timeout("connect"), 0.5)
 })
 
 test_that("chromote_timeout() validates option values", {
@@ -122,11 +145,6 @@ test_that("chromote_timeout() validates option values", {
   })
 
   withr::local_options(chromote.timeout.command = -1)
-  expect_snapshot(error = TRUE, {
-    chromote_timeout("command")
-  })
-
-  withr::local_options(chromote.timeout.command = 1.5)
   expect_snapshot(error = TRUE, {
     chromote_timeout("command")
   })
