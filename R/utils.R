@@ -30,7 +30,7 @@ chromote_timeout <- function(scope, default = 10, call = caller_env()) {
     if (is.null(value)) {
       next
     }
-    check_number_whole(
+    check_number_decimal(
       value,
       min = 0,
       allow_infinite = TRUE,

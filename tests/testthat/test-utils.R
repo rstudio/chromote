@@ -133,6 +133,9 @@ test_that("chromote_timeout() falls back through option tiers", {
 
   withr::local_options(chromote.timeout.connect = Inf)
   expect_equal(chromote_timeout("connect"), Inf)
+
+  withr::local_options(chromote.timeout.connect = 0.5)
+  expect_equal(chromote_timeout("connect"), 0.5)
 })
 
 test_that("chromote_timeout() validates option values", {
@@ -142,11 +145,6 @@ test_that("chromote_timeout() validates option values", {
   })
 
   withr::local_options(chromote.timeout.command = -1)
-  expect_snapshot(error = TRUE, {
-    chromote_timeout("command")
-  })
-
-  withr::local_options(chromote.timeout.command = 1.5)
   expect_snapshot(error = TRUE, {
     chromote_timeout("command")
   })
