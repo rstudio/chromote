@@ -60,9 +60,13 @@ incidental detail of the launch command:
 - A wildcard allowlist (`--remote-allow-origins=*`) would avoid the
   fixed-port constraint by weakening browser security; that tradeoff is
   rejected.
-- The exact-allowlist behavior is pinned by managed coverage of Chrome 128
-  (see "Test seams" below), which rejected a viewer-style WebSocket
-  handshake when the allowlist was removed.
+- The exact allowlist is exercised end to end by the managed Chrome 128
+  coverage (see "Test seams" below), which launches and connects under
+  Chrome 128 with these arguments; the launch-argument tests additionally
+  assert the exact allowlist string. Chrome 128's rejection of a
+  viewer-style WebSocket handshake without the exact allowlist is the
+  historical motivation for keeping fixed ports (see #256), not something
+  the current tests reproduce.
 
 General IPv6 DevTools endpoint support is out of scope: an attempt whose
 browser advertises only an IPv6 endpoint is treated like any other attempt
@@ -111,8 +115,11 @@ The lifecycle of one attempt on the default local path
    `self$wait_for(p)` then waits for the handshake to complete.
 7. **Ownership verification.** `private$verify_attempt()` runs one read-only
    `SystemInfo.getProcessInfo` request (below). This runs before default
-   event listeners are registered and before anything else talks to the
-   browser.
+   event listeners are registered and before any CDP command other than the
+   read-only identity request is sent to the browser. (Endpoint discovery
+   and the handshake above use plain HTTP fetches and the WebSocket
+   connection itself; the identity request is the only protocol command
+   sent before ownership is established.)
 8. **Success finalization.** `register_default_event_listeners()` runs, the
    `protocol` binding is locked, and `chrome_attempt_disarm()` hands the
    process and connection over to the resulting `Chrome`/`Chromote`
@@ -152,19 +159,21 @@ on the classes in `stop_on` (`error_stop_port_search`,
 
 - `chromote_error_port_occupied` — the preflight found a listener; Chrome is
   never spawned for that candidate.
-- `chromote_error_launch_timeout` — the process stays alive but never serves
-  a usable IPv4 DevTools endpoint within the connect timeout. The error
-  carries the browser's stderr log path (and the stdout path when non-empty)
-  so an exhausted search can still show them.
-- Generic errors from the connection phase — protocol-fetch failures,
-  WebSocket-handshake failures, and an endpoint advertising only IPv6 all
-  fail the attempt without a `stop_on` class, so `with_random_port()`
-  retries them on the next candidate; `chromote_error_launch_timeout` (from
-  the alive-without-endpoint poll) and `chromote_error_browser_ownership`
-  (below) are the two typed members of this retryable family.
+- Generic errors from the connection phase — protocol-fetch failures and
+  WebSocket-handshake failures — fail the attempt without a `stop_on`
+  class, so `with_random_port()` retries them on the next candidate.
+- `chromote_error_launch_timeout` — the process stays alive but never
+  serves a usable IPv4 DevTools endpoint within the connect timeout,
+  including the IPv6-only endpoint case: an IPv6 `DevTools listening` line
+  fails the port-match check during endpoint discovery and the poll times
+  out into this error. The error carries the browser's stderr log path (and
+  the stdout path when non-empty) so an exhausted search can still show
+  them.
 - `chromote_error_browser_ownership` — the ownership check did not confirm
   the endpoint's browser process (below). Deliberately carries no
-  `stop_port_search` class, so the existing bounded retry applies.
+  `stop_port_search` class, so the mismatch participates in the same
+  bounded retry and cleanup lifecycle as the other ambiguous launch
+  failures.
 
 **Fatal (port search stops immediately):**
 
