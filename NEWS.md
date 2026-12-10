@@ -18,9 +18,15 @@
 
 ## Bug fixes
 
-* Before launching Chrome, chromote now checks whether the candidate debugging port already has a listener on 127.0.0.1 and, if so, tries another port without spawning Chrome, up to the existing limit of ten candidate ports. A browser that stays alive without serving a usable IPv4 DevTools endpoint is terminated and reaped before the next candidate port is tried, so a failed launch cannot leave behind a Chrome process that chromote started. The same cleanup applies when a local `browser=` is supplied: if initialization fails, chromote terminates that browser's process, while remote browsers are never terminated locally. When every candidate port fails, the resulting error still has class `chromote_error_no_available_port`, but its message is now the final attempt's detailed launch error (including the browser log paths), which is also kept as the error's parent, instead of a generic "Cannot find an available port" message. Chrome's own log wording, such as bind failures, is no longer used to decide which errors are retried. (#231, #256)
+* When launching Chrome, chromote now skips a candidate debugging port that already has a listener on 127.0.0.1 and tries another one, without starting Chrome, up to the existing limit of ten candidate ports. (#231, #256)
 
-* When connecting to a locally launched browser, chromote now verifies that the DevTools endpoint belongs to the Chrome process it just launched before sending any other command to it. If the endpoint reports a different browser process, or ownership cannot be established, chromote closes only its own connection, cleans up the process it launched, and retries on a fresh candidate port; it never sends `Browser.close` or any other command to the unrelated endpoint. (#256)
+* A failed launch attempt no longer leaves a Chrome process behind. If a browser stays alive but never serves a usable IPv4 DevTools endpoint, chromote now terminates it before trying the next port. The same applies when you supply a local `browser=` and initialization fails; remote browsers are never terminated locally. (#231, #256)
+
+* When every candidate port fails, the error is still of class `chromote_error_no_available_port`, but it now shows the final attempt's detailed launch error, including the browser log paths, instead of a generic "Cannot find an available port" message. The same error is available as the condition's parent. (#231, #256)
+
+* Chrome's own log wording, such as a bind failure, is no longer used to decide which launch errors are retried. (#231, #256)
+
+* When connecting to a locally launched browser, chromote now verifies that the DevTools endpoint belongs to the Chrome process it just launched, or to a descendant of that process (as when a wrapper launcher such as `xvfb-run` starts the browser), before sending any other command to it. If the endpoint belongs to some other browser, or ownership cannot be established, chromote closes only its own connection, cleans up the process it launched, and retries on a fresh candidate port; it never sends `Browser.close` or any other command to the unrelated endpoint. Detecting a descendant process uses the suggested ps package; without it, only the launched process itself is accepted. (#256)
 
 * Chrome now uses a unique profile directory under R's `tempdir()` unless `--user-data-dir` is supplied. This ensures that R removes these profiles on normal session exit, even if Chrome was forcibly stopped, instead of leaving them in Chrome's headless profile directory. (#239)
 

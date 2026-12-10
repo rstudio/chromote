@@ -107,9 +107,9 @@ The lifecycle of one attempt on the default local path
    the `DevTools listening on ws://...:<port>` line, requires the port in
    the line to match the candidate, and confirms the endpoint responds via
    `chrome_protocol_endpoint_ready()` (the `/json/protocol` fetch).
-5. **Protocol load.** `chromote_fetch_protocol()` and `process_protocol()`
-   build the domain methods, which are grafted onto the `Chromote` object
-   while the connection is being established.
+5. **Protocol load.** `from_json()` (of the `/json/protocol` URL) and
+   `process_protocol()` build the domain methods, which are grafted onto the
+   `Chromote` object while the connection is being established.
 6. **Initial WebSocket handshake.** `connect()` opens the WebSocket in the
    attempt's fresh child loop and registers it on the attempt;
    `self$wait_for(p)` then waits for the handshake to complete.
@@ -274,6 +274,18 @@ control of the browser.
   `osProcessId` if a future schema adds it, and otherwise uses the browser
   entry's `id`. On real desktop Chrome from 128 through current versions the
   browser entry's `id` equals the processx PID exactly.
+- **Equal, or a descendant of the spawned process.** Ownership holds when
+  the observed PID equals the expected PID. When it differs, `pid_is_descendant()`
+  walks the spawned process's tree with the suggested `ps` package
+  (`ps::ps_children()`, level by level, capped at four levels so the walk is
+  bounded and cycle-safe); an observed PID found among the descendants also
+  verifies ownership, so wrapper launchers such as `xvfb-run`, which start the
+  browser as a child of the process chromote spawned, keep working. The walk
+  runs only after an equality mismatch, so the common path never touches `ps`.
+  If `ps` is not installed, the expected process is gone, the walk errors, or
+  the observed PID is not in the tree, the strict mismatch failure below
+  applies unchanged. A foreign endpoint is never a descendant of the process
+  chromote spawned, so descendant acceptance does not weaken the guarantee.
 - **Availability from the fresh protocol.** The hook checks
   `self$protocol$SystemInfo` — the attempt's own freshly fetched protocol —
   not the grafted `self$SystemInfo` binding, because a failed prior
@@ -281,14 +293,16 @@ control of the browser.
   could name a stale method.
 - **Failure is a retryable ownership error.** Any problem — request error,
   command timeout, unavailable domain, missing, multiple, or unusable
-  browser entries, or a PID mismatch — signals `chromote_ownership_error()`,
+  browser entries, or a PID that is neither equal to nor a descendant of
+  the expected PID — signals `chromote_ownership_error()`,
   producing class `chromote_error_browser_ownership` (+ `chromote_error`)
   with fields `expected_pid`, `observed_pid` (when known), and `parent` (the
   underlying request error, when any). No `stop_port_search` class is
   attached, so the mismatch participates in the same bounded retry and
   cleanup lifecycle as other ambiguous launch failures.
 
-**Mismatch safety.** An ownership mismatch means the endpoint belongs to a
+**Mismatch safety.** An ownership mismatch (an observed PID that is neither the
+spawned process nor one of its descendants) means the endpoint belongs to a
 browser chromote did not start. The only allowed response is to close
 chromote's own WebSocket and let the guard reap the process chromote itself
 spawned (which by definition is not serving that endpoint). No
@@ -328,7 +342,7 @@ test depends on platform-specific Chrome log wording:
 - `fake_protocol_spec(system_info =)` toggles the `SystemInfo` domain.
 - `local_fake_local_chrome()` wires the fakes through the real launch path
   by mocking process creation, `chrome_protocol_endpoint_ready()`,
-  `fromJSON()`, `chromote_fetch_protocol()`, the `WebSocket` constructor,
+  `fromJSON()`, `from_json()`, the `WebSocket` constructor,
   and `CHROMOTE_CHROME`; it mocks `port_has_listener()` to FALSE by
   default so tests that want real preflight behavior opt in explicitly.
 
@@ -339,14 +353,19 @@ the IPv6-endpoint race shape with cleanup and retry, a persistent non-port
 early exit stopping after one spawn with its diagnostics, a bind-looking
 message in an exited process remaining fatal, and exhausted retries keeping
 the final message and parent. `tests/testthat/test-chromote.R` covers the
-attempt lifecycle (successful attempt leaves the process alive and the guard
-disarmed; every failure mode cleans up; no CDP command reaches a failed or
-unverified endpoint), the ownership lifecycle (matching PID completes
-initialization; a mismatch retries on a fresh candidate and only then takes
+attempt lifecycle (successful attempt leaves the process alive and the guard disarmed; every failure mode
+cleans up; no CDP command reaches a failed or unverified endpoint), the
+ownership lifecycle (matching PID completes initialization; a browser PID
+that is a descendant of the spawned process also completes initialization
+with one identity request and no cleanup; a mismatch outside the tree, or
+any mismatch without `ps`, retries on a fresh candidate and only then takes
 control; a persistent mismatch exhausts the bound with every process reaped
 and only the identity request ever sent; a supplied local browser fails its
 single attempt safely; a remote browser sends nothing), the stale-grafted-
-binding case, and the parser unit tests. A real-desktop test compares the
-CDP browser PID with the processx PID on the running platform, and managed
-Chrome 128 coverage in `tests/testthat/test-manage.R` exercises the older
-browser end to end.
+binding case, the parser unit tests, and unit tests of `pid_is_descendant()`
+(depth bound, cycles, `ps` unavailable, walk errors, and a real child
+process). The tree-walk tests mock the internal `ps_available()` and
+`process_child_pids()` helpers. A real-desktop test compares the CDP browser
+PID with the processx PID on the running platform, and managed Chrome 128
+coverage in `tests/testthat/test-manage.R` exercises the older browser end
+to end.

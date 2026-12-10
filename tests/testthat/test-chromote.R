@@ -394,6 +394,148 @@ test_that("a pid mismatch retries on a fresh candidate and only then takes contr
   expect_true(bindingIsLocked("protocol", b))
 })
 
+test_that("a browser pid that descends from the spawned process passes the ownership check", {
+  # A wrapper launcher (e.g. xvfb-run) makes the real browser a child of the
+  # process chromote spawned, so the endpoint reports a different pid.
+  local_mocked_bindings(
+    ps_available = function() TRUE,
+    process_child_pids = function(pid) if (pid == 12345L) 4321L else integer(),
+    .package = "chromote"
+  )
+  rec <- local_fake_local_chrome(
+    ws_fn = function(index) fake_websocket(respond = default_cdp_responder(pid = 4321))
+  )
+
+  b <- Chromote$new()
+
+  # One attempt, no cleanup of any kind, and nothing sent but the identity
+  # request.
+  expect_length(rec$processes, 1)
+  proc <- rec$processes[[1]]
+  expect_true(proc$alive)
+  expect_identical(fake_process_actions(proc), character())
+  expect_length(rec$websockets, 1)
+  expect_identical(rec$websockets[[1]]$closed, 0L)
+  expect_identical(rec$websockets[[1]]$methods, "SystemInfo.getProcessInfo")
+  expect_length(rec$websockets[[1]]$sent, 1)
+  expect_true(bindingIsLocked("protocol", b))
+})
+
+test_that("a browser pid outside the spawned process's tree still fails and retries", {
+  # The spawned process has descendants, but the endpoint's pid is not one of
+  # them: the endpoint is foreign.
+  local_mocked_bindings(
+    ps_available = function() TRUE,
+    process_child_pids = function(pid) if (pid == 12345L) c(500L, 501L) else integer(),
+    .package = "chromote"
+  )
+  rec <- local_fake_local_chrome(
+    ws_fn = function(index) {
+      fake_websocket(respond = if (index == 1) mismatch_responder() else default_cdp_responder())
+    }
+  )
+
+  b <- Chromote$new()
+
+  expect_length(rec$processes, 2)
+  expect_identical(fake_process_actions(rec$processes[[1]]), c("SIGTERM", "wait", "wait"))
+  expect_identical(rec$websockets[[1]]$closed, 1L)
+  expect_identical(rec$websockets[[1]]$methods, "SystemInfo.getProcessInfo")
+  expect_true(rec$processes[[2]]$alive)
+})
+
+test_that("without ps a differing browser pid fails ownership even if it is a descendant", {
+  local_mocked_bindings(
+    ps_available = function() FALSE,
+    process_child_pids = function(pid) stop("the process tree must not be walked"),
+    .package = "chromote"
+  )
+  rec <- local_fake_local_chrome(
+    ws_fn = function(index) fake_websocket(respond = default_cdp_responder(pid = 4321))
+  )
+
+  err <- expect_error(Chromote$new(), class = "error_no_available_port")
+
+  expect_s3_class(err$parent, "chromote_error_browser_ownership")
+  for (proc in rec$processes) {
+    expect_identical(fake_process_actions(proc), c("SIGTERM", "wait", "wait"))
+  }
+  for (ws in rec$websockets) {
+    expect_identical(ws$methods, "SystemInfo.getProcessInfo")
+  }
+})
+
+test_that("an exact pid match never consults the process tree", {
+  local_mocked_bindings(
+    ps_available = function() stop("ps must not be consulted"),
+    process_child_pids = function(pid) stop("the process tree must not be walked"),
+    .package = "chromote"
+  )
+  rec <- local_fake_local_chrome()
+
+  expect_no_error(Chromote$new())
+  expect_length(rec$processes, 1)
+})
+
+test_that("pid_is_descendant() walks the process tree to a bounded depth", {
+  tree <- list("1" = 2L, "2" = c(3L, 4L), "4" = 5L, "5" = 6L, "6" = 5L)
+  local_mocked_bindings(
+    ps_available = function() TRUE,
+    process_child_pids = function(pid) {
+      children <- tree[[as.character(pid)]]
+      if (is.null(children)) integer() else children
+    },
+    .package = "chromote"
+  )
+
+  expect_true(pid_is_descendant(1, 2))
+  expect_true(pid_is_descendant(1, 3))
+  expect_true(pid_is_descendant(1, 5))
+  # The pid may arrive as a double (parsed from JSON).
+  expect_true(pid_is_descendant(1L, 3))
+  # Depth is capped: 6 is four levels below 1 only via 2 -> 4 -> 5 -> 6.
+  expect_true(pid_is_descendant(1, 6, max_depth = 4L))
+  expect_false(pid_is_descendant(1, 6, max_depth = 3L))
+  # Unrelated and ancestor pids are not descendants; a cycle (6 -> 5) does not
+  # loop forever.
+  expect_false(pid_is_descendant(1, 99))
+  expect_false(pid_is_descendant(2, 1))
+  expect_false(pid_is_descendant(1, NA))
+})
+
+test_that("pid_is_descendant() is FALSE when ps is unavailable or the walk errors", {
+  local_mocked_bindings(
+    ps_available = function() FALSE,
+    process_child_pids = function(pid) 2L,
+    .package = "chromote"
+  )
+  expect_false(pid_is_descendant(1, 2))
+
+  local_mocked_bindings(
+    ps_available = function() TRUE,
+    process_child_pids = function(pid) stop("no such process"),
+    .package = "chromote"
+  )
+  expect_false(pid_is_descendant(1, 2))
+})
+
+test_that("pid_is_descendant() finds a real child process", {
+  skip_if_not_installed("ps")
+  skip_on_cran()
+
+  child <- processx::process$new(
+    file.path(R.home("bin"), "R"),
+    c("--vanilla", "-e", "Sys.sleep(30)"),
+    supervise = TRUE
+  )
+  withr::defer(child$kill())
+
+  expect_true(pid_is_descendant(Sys.getpid(), child$get_pid()))
+  expect_false(pid_is_descendant(child$get_pid(), Sys.getpid()))
+  # An exited or nonexistent expected process fails safe.
+  expect_false(pid_is_descendant(.Machine$integer.max, child$get_pid()))
+})
+
 test_that("a persistent mismatch exhausts the retry bound without controlling the endpoint", {
   rec <- local_fake_local_chrome(
     ws_fn = function(index) fake_websocket(respond = mismatch_responder())

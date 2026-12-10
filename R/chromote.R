@@ -556,7 +556,7 @@ Chromote <- R6Class(
       p <- self$connect(multi_session = private$multi_session, wait_ = FALSE)
 
       # Populate methods while the connection is being established.
-      protocol_spec <- chromote_fetch_protocol(self$url("/json/protocol"))
+      protocol_spec <- from_json(self$url("/json/protocol"))
       self$protocol <- process_protocol(protocol_spec, self$.__enclos_env__)
       # self$protocol is a list of domains, each of which is a list of
       # methods. Graft the entries from self$protocol onto self
@@ -632,7 +632,14 @@ Chromote <- R6Class(
         )
       }
 
-      if (observed_pid != as.numeric(expected_pid)) {
+      # An exact match is the common case and never touches `ps`. A launcher
+      # such as xvfb-run starts the browser as a descendant of the process
+      # chromote spawned, so a different pid is still owned when it belongs to
+      # that process's tree; only a mismatch outside the tree is foreign.
+      if (
+        observed_pid != as.numeric(expected_pid) &&
+          !pid_is_descendant(expected_pid, observed_pid)
+      ) {
         chromote_ownership_error(
           problem = paste(
             "the endpoint's browser process is not the process chromote launched."
@@ -716,7 +723,7 @@ Chromote <- R6Class(
 
     on_message = function(msg) {
       self$debug_log("RECV ", msg$data)
-      data <- fromJSON(msg$data, simplifyVector = FALSE)
+      data <- from_json(msg$data)
 
       if (!is.null(data$method)) {
         # This is an event notification.
@@ -753,10 +760,6 @@ Chromote <- R6Class(
     child_loop = NULL
   )
 )
-
-chromote_fetch_protocol <- function(url) {
-  jsonlite::fromJSON(url, simplifyVector = FALSE)
-}
 
 # Extract the OS process id of the browser process from a
 # `SystemInfo.getProcessInfo` result.
@@ -816,6 +819,56 @@ chromote_browser_pid_from_process_info <- function(result) {
   as.numeric(pid)
 }
 
+# Whether `observed_pid` is a descendant of `expected_pid`, found by walking
+# the process tree with the suggested {ps} package. Only used after the
+# endpoint's pid failed to equal the spawned process's pid, so the walk adds
+# nothing to the common path.
+#
+# The walk visits children level by level and stops after `max_depth` levels
+# (browser launchers such as xvfb-run are shallow wrappers), so it is bounded
+# even for a deep or cyclic process listing. Anything that prevents a
+# definite "yes" returns FALSE, which keeps the strict ownership failure: {ps}
+# not installed, the expected process gone, or any error while listing
+# children.
+pid_is_descendant <- function(expected_pid, observed_pid, max_depth = 4L) {
+  if (!ps_available()) {
+    return(FALSE)
+  }
+
+  tryCatch(
+    {
+      target <- as.integer(observed_pid)
+      frontier <- as.integer(expected_pid)
+      seen <- frontier
+
+      for (depth in seq_len(max_depth)) {
+        children <- unique(unlist(lapply(frontier, process_child_pids)))
+        if (target %in% children) {
+          return(TRUE)
+        }
+        frontier <- setdiff(children, seen)
+        if (length(frontier) == 0L) {
+          break
+        }
+        seen <- c(seen, frontier)
+      }
+
+      FALSE
+    },
+    error = function(e) FALSE
+  )
+}
+
+ps_available <- function() {
+  requireNamespace("ps", quietly = TRUE)
+}
+
+# Pids of the direct children of process `pid`.
+process_child_pids <- function(pid) {
+  children <- ps::ps_children(ps::ps_handle(pid = pid))
+  vapply(children, ps::ps_pid, integer(1))
+}
+
 # A retryable ownership-check failure for a local launch attempt. The
 # `with_random_port()` loop retries these with a fresh candidate port; no
 # `stop_port_search` class is attached on purpose. `problem` says what could
@@ -829,27 +882,32 @@ chromote_ownership_error <- function(
   observed_pid = NULL,
   parent = NULL
 ) {
+  msg <- sprintf("Browser ownership check failed: %s", problem)
+  if (!is.null(expected_pid)) {
+    msg <- c(
+      msg,
+      "i" = sprintf(
+        "chromote launched the browser process with pid %s.",
+        expected_pid
+      )
+    )
+  }
+  if (!is.null(observed_pid)) {
+    msg <- c(
+      msg,
+      "i" = sprintf(
+        "The endpoint reports a browser process with pid %s.",
+        observed_pid
+      )
+    )
+  }
+  msg <- c(
+    msg,
+    "i" = "chromote will not control or close an endpoint it cannot prove it launched."
+  )
+
   rlang::abort(
-    c(
-      sprintf("Browser ownership check failed: %s", problem),
-      if (!is.null(expected_pid)) {
-        c(
-          "i" = sprintf(
-            "chromote launched the browser process with pid %s.",
-            expected_pid
-          )
-        )
-      },
-      if (!is.null(observed_pid)) {
-        c(
-          "i" = sprintf(
-            "The endpoint reports a browser process with pid %s.",
-            observed_pid
-          )
-        )
-      },
-      "i" = "chromote will not control or close an endpoint it cannot prove it launched."
-    ),
+    msg,
     class = chromote_error_class("browser_ownership"),
     expected_pid = expected_pid,
     observed_pid = observed_pid,
