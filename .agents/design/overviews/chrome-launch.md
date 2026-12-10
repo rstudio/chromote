@@ -107,9 +107,9 @@ The lifecycle of one attempt on the default local path
    the `DevTools listening on ws://...:<port>` line, requires the port in
    the line to match the candidate, and confirms the endpoint responds via
    `chrome_protocol_endpoint_ready()` (the `/json/protocol` fetch).
-5. **Protocol load.** `chromote_fetch_protocol()` and `process_protocol()`
-   build the domain methods, which are grafted onto the `Chromote` object
-   while the connection is being established.
+5. **Protocol load.** `from_json()` (of the `/json/protocol` URL) and
+   `process_protocol()` build the domain methods, which are grafted onto the
+   `Chromote` object while the connection is being established.
 6. **Initial WebSocket handshake.** `connect()` opens the WebSocket in the
    attempt's fresh child loop and registers it on the attempt;
    `self$wait_for(p)` then waits for the handshake to complete.
@@ -328,7 +328,7 @@ test depends on platform-specific Chrome log wording:
 - `fake_protocol_spec(system_info =)` toggles the `SystemInfo` domain.
 - `local_fake_local_chrome()` wires the fakes through the real launch path
   by mocking process creation, `chrome_protocol_endpoint_ready()`,
-  `fromJSON()`, `chromote_fetch_protocol()`, the `WebSocket` constructor,
+  `fromJSON()`, `from_json()`, the `WebSocket` constructor,
   and `CHROMOTE_CHROME`; it mocks `port_has_listener()` to FALSE by
   default so tests that want real preflight behavior opt in explicitly.
 
