@@ -135,6 +135,10 @@ accepts the same values as the <code>version</code> argument of
 <span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a><span class="at">  </span><span class="fu">with</span><span class="kw">:</span></span>
 <span id="cb2-3"><a href="#cb2-3" tabindex="-1"></a><span class="at">    </span><span class="fu">chrome-version</span><span class="kw">:</span><span class="at"> </span><span class="fl">133.0.6943.141</span></span></code></pre></div>
 <ul>
+<li>A label, like <code>latest-stable</code> (the default),
+<code>latest-beta</code>, or <code>latest</code>, follows Chrome’s
+release channels. See <code><a href="../reference/with_chrome_version.html">local_chrome_version()</a></code> for the full
+list.</li>
 <li>A full version number, like <code>133.0.6943.141</code>, gives the
 most reproducible results. The action downloads it once and restores it
 from the cache on later runs. GitHub removes cache entries that haven’t
@@ -142,16 +146,19 @@ been used in seven days, so you may occasionally see a fresh download,
 even with a pinned version.</li>
 <li>A partial version, like <code>133</code>, uses the most recent
 release of that major version.</li>
-<li>A label, like <code>latest-stable</code> (the default),
-<code>latest-beta</code>, or <code>latest</code>, follows Chrome’s
-release channels. See <code><a href="../reference/with_chrome_version.html">local_chrome_version()</a></code> for the full
-list.</li>
 </ul>
-<p>Pin a full version in your regular CI checks so that a new Chrome
-release can’t break your builds unexpectedly. Then follow
-<code>latest-stable</code> in a <a href="https://docs.github.com/en/actions/writing-workflows/choosing-when-your-workflow-runs/events-that-trigger-workflows#schedule" class="external-link">scheduled
-workflow</a>, so you find out about problems with new releases before
-your users do.</p>
+<p>The default, <code>latest-stable</code>, is the right choice for most
+projects: run your regular CI checks against the latest stable Chrome,
+the same browser your users most likely have. This is also the least
+maintenance: Chrome for Testing and the metadata that resolves
+<code>latest-stable</code> update automatically, so your tests exercise
+each new release as it comes out, and problems surface there first. If
+your project is large or especially sensitive to browser changes,
+consider pinning a full version for your regular CI checks, so a new
+Chrome release can’t break your builds unexpectedly. If you pin, pair it
+with a <a href="https://docs.github.com/en/actions/writing-workflows/choosing-when-your-workflow-runs/events-that-trigger-workflows#schedule" class="external-link">scheduled
+workflow</a> that follows <code>latest-stable</code>, so you find out
+about problems with new releases before your users do.</p>
 <p>By default the action installs the full Chrome for Testing build. Set
 <code>binary: chrome-headless-shell</code> to use
 <code>chrome-headless-shell</code> instead, which is much smaller and

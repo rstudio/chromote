@@ -42,6 +42,10 @@ same values as the `version` argument of
     chrome-version: 133.0.6943.141
 ```
 
+- A label, like `latest-stable` (the default), `latest-beta`, or
+  `latest`, follows Chrome’s release channels. See
+  [`local_chrome_version()`](https://rstudio.github.io/chromote/reference/with_chrome_version.md)
+  for the full list.
 - A full version number, like `133.0.6943.141`, gives the most
   reproducible results. The action downloads it once and restores it
   from the cache on later runs. GitHub removes cache entries that
@@ -49,16 +53,19 @@ same values as the `version` argument of
   download, even with a pinned version.
 - A partial version, like `133`, uses the most recent release of that
   major version.
-- A label, like `latest-stable` (the default), `latest-beta`, or
-  `latest`, follows Chrome’s release channels. See
-  [`local_chrome_version()`](https://rstudio.github.io/chromote/reference/with_chrome_version.md)
-  for the full list.
 
-Pin a full version in your regular CI checks so that a new Chrome
-release can’t break your builds unexpectedly. Then follow
-`latest-stable` in a [scheduled
-workflow](https://docs.github.com/en/actions/writing-workflows/choosing-when-your-workflow-runs/events-that-trigger-workflows#schedule),
-so you find out about problems with new releases before your users do.
+The default, `latest-stable`, is the right choice for most projects: run
+your regular CI checks against the latest stable Chrome, the same
+browser your users most likely have. This is also the least maintenance:
+Chrome for Testing and the metadata that resolves `latest-stable` update
+automatically, so your tests exercise each new release as it comes out,
+and problems surface there first. If your project is large or especially
+sensitive to browser changes, consider pinning a full version for your
+regular CI checks, so a new Chrome release can’t break your builds
+unexpectedly. If you pin, pair it with a [scheduled
+workflow](https://docs.github.com/en/actions/writing-workflows/choosing-when-your-workflow-runs/events-that-trigger-workflows#schedule)
+that follows `latest-stable`, so you find out about problems with new
+releases before your users do.
 
 By default the action installs the full Chrome for Testing build. Set
 `binary: chrome-headless-shell` to use `chrome-headless-shell` instead,
