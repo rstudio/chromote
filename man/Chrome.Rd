@@ -39,7 +39,7 @@ the browser's system process.
   Create a new Chrome object.
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
-    \preformatted{Chrome$new(path = find_chrome(), args = get_chrome_args(), .launch = NULL)}
+    \preformatted{Chrome$new(path = find_chrome(), args = get_chrome_args())}
     \if{html}{\out{</div>}}
   }
   \subsection{Arguments}{
@@ -55,7 +55,6 @@ See
 for a list of possible arguments. Defaults to \code{\link[=get_chrome_args]{get_chrome_args()}}.
 Unless \code{--user-data-dir} is supplied, Chrome uses a unique profile
 directory under \code{tempdir()}, which R removes on normal R session exit.}
-      \item{\code{.launch}}{Internal use only.}
     }
     \if{html}{\out{</div>}}
   }

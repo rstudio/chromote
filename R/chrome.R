@@ -20,34 +20,40 @@ Chrome <- R6Class(
     #'   for a list of possible arguments. Defaults to [`get_chrome_args()`].
     #'   Unless `--user-data-dir` is supplied, Chrome uses a unique profile
     #'   directory under `tempdir()`, which R removes on normal R session exit.
-    #' @param .launch Internal use only.
     #' @return A new `Chrome` object.
     #' @seealso [`get_chrome_args()`]
-    initialize = function(
-      path = find_chrome(),
-      args = get_chrome_args(),
-      .launch = NULL
-    ) {
+    initialize = function(path = find_chrome(), args = get_chrome_args()) {
       if (is.null(path)) {
         stop("Invalid path to Chrome")
       }
-      # `.launch` lets `Chromote` run a single launch attempt that it owns,
-      # instead of the self-contained retry loop in `launch_chrome()`.
-      res <- if (is.null(.launch)) {
-        launch_chrome(path, args)
-      } else {
-        .launch(path, args)
-      }
-      private$host <- "127.0.0.1"
-      private$process <- res$process
-      private$port <- res$port
-      private$path <- path
+      private$adopt(path, launch_chrome(path, args))
     },
     #' @description Browser application path
     get_path = function() private$path
   ),
   private = list(
-    path = NULL
+    path = NULL,
+    # Takes ownership of an already launched browser, so that every way of
+    # constructing a local `Chrome` sets exactly the same fields.
+    adopt = function(path, res) {
+      private$host <- "127.0.0.1"
+      private$process <- res$process
+      private$port <- res$port
+      private$path <- path
+    }
+  )
+)
+
+# A `Chrome` whose process was already launched by `launch_chrome_impl()`.
+# `Chromote$new()` runs the launch itself so that the launch and the initial
+# connection are one guarded attempt per port. With a `NULL` classname the
+# class vector is the same as a plain `Chrome`'s, so the subclass is
+# indistinguishable from the exported class.
+ChromeLaunched <- R6Class(
+  NULL,
+  inherit = Chrome,
+  public = list(
+    initialize = function(path, res) private$adopt(path, res)
   )
 )
 
@@ -457,35 +463,6 @@ chrome_debug_port_open <- function(port) {
   )
 }
 
-# Whether something already listens on 127.0.0.1:<port>. Opening a client
-# connection means the candidate port is occupied; any failure to establish
-# one leaves it eligible. This is a probe, not a reservation: a browser that
-# stays alive can still lose the port to another process between the probe
-# and its bind, which the port-search retry tolerates. The tolerance does not
-# extend to an exited process: an early exit is fatal to the port search
-# (browser-relaunch or stop-port-search) regardless of any bind-looking text
-# in its logs. A successful probe connection is always closed again.
-chrome_port_has_listener <- function(port) {
-  con <- tryCatch(
-    suppressWarnings(
-      socketConnection(
-        host = "127.0.0.1",
-        port = port,
-        server = FALSE,
-        open = "r+b",
-        blocking = TRUE,
-        timeout = 0.5
-      )
-    ),
-    error = function(e) NULL
-  )
-  if (is.null(con)) {
-    return(FALSE)
-  }
-  on.exit(try(close(con), silent = TRUE), add = TRUE)
-  TRUE
-}
-
 # The relaunched child needs a moment to start serving the port.
 chrome_wait_for_debug_port <- function(port, timeout = 3) {
   end <- Sys.time() + timeout
@@ -695,7 +672,7 @@ launch_chrome_impl <- function(path, args, port, attempt) {
   }
 
   # Skip candidates that already have a listener before spawning Chrome.
-  if (chrome_port_has_listener(port)) {
+  if (port_has_listener(port)) {
     rlang::abort(
       sprintf(
         "Port 127.0.0.1:%d already has a listener, so it cannot be used for Chrome's debugging port.",

@@ -8,7 +8,7 @@ test_that("launch_chrome() uses a unique profile under tempdir() for each launch
   )
   local_mocked_bindings(
     process = fake_process,
-    chrome_port_has_listener = function(port) FALSE,
+    port_has_listener = function(port) FALSE,
     .package = "chromote"
   )
 
@@ -43,7 +43,7 @@ test_that("launch_chrome() preserves explicit user data directories", {
   )
   local_mocked_bindings(
     process = fake_process,
-    chrome_port_has_listener = function(port) FALSE,
+    port_has_listener = function(port) FALSE,
     .package = "chromote"
   )
 
@@ -75,7 +75,7 @@ test_that("only the user-data-dir switch suppresses the temporary profile", {
   )
   local_mocked_bindings(
     process = fake_process,
-    chrome_port_has_listener = function(port) FALSE,
+    port_has_listener = function(port) FALSE,
     .package = "chromote"
   )
 
@@ -131,7 +131,7 @@ test_that("launch_chrome() stops port search when the OS cannot spawn Chrome", {
   )
   local_mocked_bindings(
     process = fake_process,
-    chrome_port_has_listener = function(port) FALSE,
+    port_has_listener = function(port) FALSE,
     .package = "chromote"
   )
 
@@ -157,7 +157,7 @@ test_that("launch_chrome() passes bare command names to processx unchanged", {
   )
   local_mocked_bindings(
     process = fake_process,
-    chrome_port_has_listener = function(port) FALSE,
+    port_has_listener = function(port) FALSE,
     .package = "chromote"
   )
 
@@ -182,7 +182,7 @@ test_that("launch_chrome() stops after one spawn attempt with real processx", {
   )
   local_mocked_bindings(
     process = fake_process,
-    chrome_port_has_listener = function(port) FALSE,
+    port_has_listener = function(port) FALSE,
     .package = "chromote"
   )
 
@@ -198,7 +198,7 @@ test_that("launch_chrome() stops after one spawn attempt with real processx", {
   expect_match(conditionMessage(err), missing, fixed = TRUE)
 })
 
-test_that("chrome_port_has_listener() detects a real IPv4 listener without closing it", {
+test_that("port_has_listener() detects a real IPv4 listener without closing it", {
   skip_on_cran()
   skip_if(!exists("serverSocket", "package:base"), "serverSocket() not available")
 
@@ -216,9 +216,9 @@ test_that("chrome_port_has_listener() detects a real IPv4 listener without closi
   skip_if(is.null(srv), "could not bind a test listener")
   withr::defer(if (!is.null(srv)) try(close(srv), silent = TRUE))
 
-  expect_true(chrome_port_has_listener(port))
+  expect_true(port_has_listener(port))
   # A released probe connection does not close the listener.
-  expect_true(chrome_port_has_listener(port))
+  expect_true(port_has_listener(port))
   con <- tryCatch(
     socketConnection("127.0.0.1", port, open = "r+b", timeout = 1),
     error = function(e) NULL
@@ -230,14 +230,14 @@ test_that("chrome_port_has_listener() detects a real IPv4 listener without closi
 
   close(srv)
   srv <- NULL
-  expect_false(chrome_port_has_listener(port))
+  expect_false(port_has_listener(port))
 })
 
 test_that("launch_chrome() skips candidates whose port already has a listener", {
   rec <- local_fake_local_chrome()
   probed <- integer()
   local_mocked_bindings(
-    chrome_port_has_listener = function(port) {
+    port_has_listener = function(port) {
       probed <<- c(probed, port)
       TRUE
     },
@@ -261,7 +261,7 @@ test_that("launch_chrome() skips the first occupied candidate and spawns on the 
   probed <- integer()
   rec <- local_fake_local_chrome()
   local_mocked_bindings(
-    chrome_port_has_listener = function(port) {
+    port_has_listener = function(port) {
       probed <<- c(probed, port)
       # The first probed candidate is occupied; every later one is clear.
       length(probed) == 1L
@@ -285,7 +285,7 @@ test_that("launch_chrome() launches when the preflight finds no listener", {
   probed <- integer()
   rec <- local_fake_local_chrome()
   local_mocked_bindings(
-    chrome_port_has_listener = function(port) {
+    port_has_listener = function(port) {
       probed <<- c(probed, port)
       FALSE
     },
@@ -449,21 +449,46 @@ test_that("launch_chrome() leaves a successful process alive", {
   )
 })
 
-test_that("Chrome$new() runs a supplied launcher once instead of retrying", {
-  calls <- 0
+test_that("Chrome$initialize() keeps its public signature", {
+  expect_named(formals(Chrome$public_methods$initialize), c("path", "args"))
+})
+
+test_that("ChromeLaunched adopts a launched process without launching again", {
+  rec <- local_fake_local_chrome()
   proc <- fake_process(character())
-  launcher <- function(path, args) {
-    calls <<- calls + 1
-    list(process = proc$process, port = 9333L)
-  }
+  res <- list(process = proc$process, port = 9333L)
 
-  browser <- Chrome$new("/path/to/chrome", character(), .launch = launcher)
+  browser <- ChromeLaunched$new("/path/to/chrome", res)
 
-  expect_equal(calls, 1)
   expect_identical(browser$get_process(), proc$process)
   expect_identical(browser$get_port(), 9333L)
   expect_identical(browser$get_host(), "127.0.0.1")
+  expect_identical(browser$get_path(), "/path/to/chrome")
+  expect_true(browser$is_local())
   expect_identical(proc$calls, character())
+  expect_length(rec$processes, 0)
+})
+
+test_that("ChromeLaunched is indistinguishable from a plain Chrome", {
+  proc <- fake_process(character())
+  res <- list(process = proc$process, port = 9333L)
+  browser <- ChromeLaunched$new("/path/to/chrome", res)
+
+  rec <- local_fake_local_chrome()
+  plain <- Chrome$new("/path/to/chrome", character())
+
+  expect_identical(class(browser), class(plain))
+  expect_true(inherits(browser, "Chrome"))
+  expect_true(inherits(browser, "Browser"))
+  expect_identical(
+    sort(names(browser)),
+    sort(names(plain))
+  )
+
+  copy <- browser$clone()
+  expect_identical(class(copy), class(plain))
+  expect_identical(copy$get_process(), proc$process)
+  expect_identical(copy$get_port(), 9333L)
 })
 
 test_that("launch_chrome() stops the port search when the browser relaunched itself", {

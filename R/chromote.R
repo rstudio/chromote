@@ -51,13 +51,8 @@ Chromote <- R6Class(
         with_random_port(function(port) {
           attempt <- chrome_attempt_new()
           with_chrome_attempt(attempt, {
-            browser <- Chrome$new(
-              path,
-              args,
-              .launch = function(path, args) {
-                launch_chrome_impl(path, args, port, attempt)
-              }
-            )
+            res <- launch_chrome_impl(path, args, port, attempt)
+            browser <- ChromeLaunched$new(path, res)
             private$initialize_attempt(browser, attempt)
           })
           TRUE

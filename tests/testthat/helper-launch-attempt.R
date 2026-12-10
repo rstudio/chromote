@@ -241,7 +241,7 @@ local_fake_local_chrome <- function(
 
   testthat::local_mocked_bindings(
     process = fake_process_class,
-    chrome_port_has_listener = function(port) FALSE,
+    port_has_listener = function(port) FALSE,
     chrome_protocol_endpoint_ready = function(port) TRUE,
     fromJSON = function(txt, ...) {
       # WebSocket message payloads are JSON; only the DevTools endpoint fetches

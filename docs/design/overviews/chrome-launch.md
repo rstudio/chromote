@@ -97,7 +97,7 @@ The lifecycle of one attempt on the default local path
 1. **Candidate selection.** `with_random_port(n = 10)` picks a fresh random
    candidate (excluding unsafe ports) and runs the attempt under its
    existing retry loop. There is no second retry loop anywhere else.
-2. **Listener preflight.** `chrome_port_has_listener()` probes the candidate
+2. **Listener preflight.** `port_has_listener()` probes the candidate
    before Chrome is spawned (below).
 3. **Process creation.** `launch_chrome_impl()` spawns the browser with
    `processx::process(supervise = TRUE)`, stdout/stderr redirected to log
@@ -135,10 +135,12 @@ deadlocks.
 Two entry points share this lifecycle:
 
 - `Chromote$new()` with no `browser` argument runs the loop itself, so one
-  attempt covers process creation *and* connection. It passes
-  `Chrome$new(..., .launch = ...)` an internal launcher that calls
-  `launch_chrome_impl()` for the loop's candidate port (`.launch` is
-  documented "Internal use only").
+  attempt covers process creation *and* connection. Inside the attempt it
+  calls `launch_chrome_impl()` for the loop's candidate port and wraps the
+  result in `ChromeLaunched`, an unexported `Chrome` subclass. The subclass
+  has the same class vector as a plain `Chrome` and shares
+  `Chrome$initialize()`'s field assignments through `private$adopt()`, so
+  the public `Chrome$new()` signature carries no internal argument.
 - `launch_chrome()`, used by a direct `Chrome$new()`, wraps each candidate
   port in its own attempt, so a process that never serves an endpoint is
   cleaned up before the next port even though the connection is not part of
@@ -208,7 +210,7 @@ twice in rendered output — once in the message and once under rlang's
 
 ## Listener preflight: reduce conflicts, don't eliminate races
 
-`chrome_port_has_listener(port)` opens a short client `socketConnection()`
+`port_has_listener(port)` opens a short client `socketConnection()`
 to `127.0.0.1:<port>` (0.5 s timeout) and always closes a successful probe
 connection. An established connection means the candidate is occupied and
 `launch_chrome_impl()` aborts with `chromote_error_port_occupied` before
@@ -327,7 +329,7 @@ test depends on platform-specific Chrome log wording:
 - `local_fake_local_chrome()` wires the fakes through the real launch path
   by mocking process creation, `chrome_protocol_endpoint_ready()`,
   `fromJSON()`, `chromote_fetch_protocol()`, the `WebSocket` constructor,
-  and `CHROMOTE_CHROME`; it mocks `chrome_port_has_listener()` to FALSE by
+  and `CHROMOTE_CHROME`; it mocks `port_has_listener()` to FALSE by
   default so tests that want real preflight behavior opt in explicitly.
 
 Key regression coverage: `tests/testthat/test-chrome-launch.R` covers
