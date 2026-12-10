@@ -22,6 +22,10 @@
 
 * A failed launch attempt no longer leaves a Chrome process behind. If a browser stays alive but never serves a usable IPv4 DevTools endpoint, chromote now terminates it before trying the next port. The same applies when you supply a local `browser=` and initialization fails; remote browsers are never terminated locally. (#231, #256)
 
+* `Chromote$new(multi_session = FALSE)` no longer fails with "Expected string vector of length 1" on current versions of Chrome, whose `/json` target list includes non-page targets. chromote now connects to the first page target. (#258)
+
+* A failed launch attempt now also stops browser processes started by a wrapper launcher that exit on SIGTERM while their child ignores it. (#231, #256)
+
 * When every candidate port fails, the error is still of class `chromote_error_no_available_port`, but it now shows the final attempt's detailed launch error, including the browser log paths, instead of a generic "Cannot find an available port" message. The same error is available as the condition's parent. (#231, #256)
 
 * Chrome's own log wording, such as a bind failure, is no longer used to decide which launch errors are retried. (#231, #256)

@@ -241,6 +241,11 @@ guard — cleans up exactly what the attempt registered, and nothing else:
   (`readyState` 0 or 1).
 - If the registered process is still alive: SIGTERM, wait
   `chrome_attempt_term_grace` (2000 ms), then kill if still alive.
+- Descendants of the process are recorded before the SIGTERM (while a wrapper
+  launcher is still alive to be asked) as `ps` handles, which include process
+  creation time so a recycled PID is never killed. Any still running after the
+  steps above are killed, covering a wrapper that exits on SIGTERM while its
+  child ignores it. Best effort: skipped when `ps` is unavailable.
 - Always wait `chrome_attempt_reap_wait` (1000 ms) on the process handle,
   even for a process that already exited, so every attempt leaves no
   unreaped process behind.
@@ -264,8 +269,18 @@ control of the browser.
   compare against, no PID check runs, and nothing is sent. Remote browsers
   are never locally terminated.
 - **One read-only request.** The hook sends exactly
-  `SystemInfo.getProcessInfo(wait_ = TRUE)`, inside
-  `with_loop(private$child_loop, ...)` (see the child-loop rule above).
+  `SystemInfo.getProcessInfo`, inside `with_loop(private$child_loop, ...)`
+  (see the child-loop rule above). The command is only supported on the
+  *browser* target, so where it is sent depends on the session mode:
+  - Multi-session (the default): the session's own connection is the browser
+    target, so the request goes through the protocol binding,
+    `private$request_process_info()`.
+  - Single-session (`multi_session = FALSE`): the session's own connection is a
+    page target (chosen from `/json` by `page_target_ws_url()`), which rejects
+    the command. `private$request_process_info_from_browser_target()` opens a
+    short-lived connection to the `/json/version` browser target, sends the
+    same one request as raw JSON, and closes the connection before returning,
+    success or not. Its answer feeds the same PID checks below.
 - **Expected vs observed PID.** The expected PID is
   `browser$get_process()$get_pid()` from processx. The observed PID comes
   from `chromote_browser_pid_from_process_info()`: Chrome reports the
