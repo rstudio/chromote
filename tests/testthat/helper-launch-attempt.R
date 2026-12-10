@@ -254,7 +254,7 @@ local_fake_local_chrome <- function(
   testthat::local_mocked_bindings(
     process = fake_process_class,
     port_has_listener = function(port) FALSE,
-    chrome_protocol_endpoint_ready = function(port) TRUE,
+    chrome_protocol_endpoint_ready = function(port, timeout) TRUE,
     fromJSON = function(txt, ...) {
       # Only the DevTools endpoint fetches (`/json/version`, `/json`) pass a
       # URL, which the fake answers with a debugger URL on the same port.

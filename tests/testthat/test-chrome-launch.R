@@ -646,3 +646,36 @@ test_that("cleanup kills a descendant that outlives its wrapper's SIGTERM", {
   expect_false(process$is_alive())
   expect_false(ps::ps_is_running(child[[1]]))
 })
+
+test_that("chrome_protocol_endpoint_ready() is bounded by its timeout", {
+  skip_on_cran()
+  skip_if(
+    !exists("serverSocket", "package:base"),
+    "serverSocket() not available"
+  )
+
+  # A listener that accepts connections (via the kernel backlog) but never
+  # answers a request.
+  srv <- NULL
+  port <- NULL
+  for (i in seq_len(10)) {
+    candidate <- sample(setdiff(1024:49151, unsafe_ports), 1)
+    srv <- tryCatch(serverSocket(port = candidate), error = function(e) NULL)
+    if (!is.null(srv)) {
+      port <- candidate
+      break
+    }
+  }
+  skip_if(is.null(srv), "could not bind a test listener")
+  withr::defer(try(close(srv), silent = TRUE))
+
+  elapsed <- system.time(
+    expect_error(chrome_protocol_endpoint_ready(port, timeout = 0.3))
+  )[["elapsed"]]
+  expect_lt(elapsed, 3)
+
+  # Nothing listening is also an error, not `FALSE`, so polling continues.
+  close(srv)
+  srv <- NULL
+  expect_error(chrome_protocol_endpoint_ready(port, timeout = 0.3))
+})

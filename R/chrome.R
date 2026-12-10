@@ -687,10 +687,25 @@ chrome_attempt_kill_survivors <- function(descendants) {
   invisible()
 }
 
-chrome_protocol_endpoint_ready <- function(port) {
-  con <- url(paste0("http://127.0.0.1:", port, "/json/protocol"), "rb")
-  on.exit(close(con))
-  isOpen(con)
+# Whether the DevTools protocol endpoint answers. The request is bounded by
+# `timeout` seconds (the remaining polling budget), so a listener that accepts
+# the connection but never responds cannot outlast the caller's deadline.
+# Any failure, including a timeout, is signaled as an error so that the caller
+# keeps polling until its own deadline.
+chrome_protocol_endpoint_ready <- function(port, timeout = 1) {
+  timeout_ms <- max(1L, as.integer(ceiling(timeout * 1000)))
+  handle <- curl::new_handle(
+    timeout_ms = timeout_ms,
+    connecttimeout_ms = timeout_ms
+  )
+  response <- curl::curl_fetch_memory(
+    sprintf("http://127.0.0.1:%d/json/protocol", port),
+    handle = handle
+  )
+  if (!identical(response$status_code, 200L)) {
+    stop("the DevTools protocol endpoint did not return HTTP 200")
+  }
+  TRUE
 }
 
 launch_chrome_impl <- function(path, args, port, attempt) {
@@ -843,7 +858,12 @@ launch_chrome_impl <- function(path, args, port, attempt) {
           stop()
         }
 
-        if (!chrome_protocol_endpoint_ready(port)) {
+        if (
+          !chrome_protocol_endpoint_ready(
+            port,
+            as.numeric(end - Sys.time(), units = "secs")
+          )
+        ) {
           break
         } # Failed to connect
 
