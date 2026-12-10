@@ -26,7 +26,7 @@
 
 * Chrome's own log wording, such as a bind failure, is no longer used to decide which launch errors are retried. (#231, #256)
 
-* When connecting to a locally launched browser, chromote now verifies that the DevTools endpoint belongs to the Chrome process it just launched, or to a child of that process (as with wrapper launchers such as `xvfb-run`), before sending any other command to it. If the endpoint belongs to some other browser, or ownership cannot be established, chromote closes only its own connection, cleans up the process it launched, and retries on a fresh candidate port; it never sends `Browser.close` or any other command to the unrelated endpoint. Detecting a child process uses the suggested ps package; without it, only the launched process itself is accepted. (#256)
+* When connecting to a locally launched browser, chromote now verifies that the DevTools endpoint belongs to the Chrome process it just launched, or to a descendant of that process (as when a wrapper launcher such as `xvfb-run` starts the browser), before sending any other command to it. If the endpoint belongs to some other browser, or ownership cannot be established, chromote closes only its own connection, cleans up the process it launched, and retries on a fresh candidate port; it never sends `Browser.close` or any other command to the unrelated endpoint. Detecting a descendant process uses the suggested ps package; without it, only the launched process itself is accepted. (#256)
 
 * Chrome now uses a unique profile directory under R's `tempdir()` unless `--user-data-dir` is supplied. This ensures that R removes these profiles on normal session exit, even if Chrome was forcibly stopped, instead of leaving them in Chrome's headless profile directory. (#239)
 
