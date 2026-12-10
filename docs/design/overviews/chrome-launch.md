@@ -220,7 +220,11 @@ listen on the port to hold it. Another process can claim the port between
 the probe and Chrome's bind, which is exactly why the probe is composed
 inside the retryable attempt rather than treated as proof the port is free.
 Preflight reduces the common conflict (including the reported case of a
-user-reserved port) without promising exclusivity.
+user-reserved port) without promising exclusivity. The retry tolerates this
+race only for a browser that stays alive: once the spawned process has
+exited, the attempt is fatal (browser-relaunch or stop-port-search)
+regardless of any bind-shaped text in its logs, as recorded in the failure
+taxonomy above.
 
 Bind-failure log text is deliberately excluded from control flow for the
 reasons given under "The problem" above; it remains valuable as diagnostic
