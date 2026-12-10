@@ -358,17 +358,36 @@ b$parent$debug_messages(FALSE)
 ## Resource cleanup and garbage collection
 
 When Chromote starts a Chrome process, it calls `Chrome$new()`. This
-launches the Chrome process it using
+launches the Chrome process using
 [`processx::process()`](http://processx.r-lib.org/reference/process.md),
 and enables a supervisor for the process. This means that if the R
 process stops, the supervisor will detect this and shut down any Chrome
 processes that were registered with the supervisor. This prevents the
 proliferation of Chrome processes that are no longer needed.
 
+Launching the browser and connecting to it are treated as a single
+attempt per candidate debugging port. If an attempt fails – because the
+candidate port turned out to be occupied, because the browser never
+served a usable endpoint in time, or because the connection or a final
+ownership check could not be completed – chromote closes only its own
+connection and terminates and reaps the Chrome process it launched for
+that attempt, before trying another port. When a local `browser=` is
+supplied instead of letting chromote launch one, that browser’s process
+is registered for the same cleanup, so a failed initialization
+terminates it. Chromote never sends `Browser.close` or any other command
+to a browser it did not start. Once the connection is established and
+the endpoint is verified to belong to the launched process, the browser
+remains alive and is managed by the resulting `Chromote` object, as
+described below. Browsers connected through `ChromeRemote` are running
+on another system, and chromote never terminates them locally.
+
 The Chromote package will, by default, use a single Chrome process and a
 single `Chromote` object, and each time `ChromoteSession$new()` is
 called, it will spawn them from the `Chromote` object. See [The Chromote
-object model](#the-chromote-object-model) for more information.
+object model](#the-chromote-object-model) for more information. Closing
+a session tab with `$close()` (shown
+[above](#creating-new-tabs-and-managing-the-process)) is different from
+closing the browser process itself with `$parent$close()`.
 
 [^1]: This simple example works interactively, but if you’re using
     chromote to programmatically take screenshots you’ll want to read

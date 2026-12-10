@@ -2,8 +2,6 @@
 
 ## chromote 0.6.0
 
-CRAN release: 2026-12-10
-
 ### New features
 
 - New scoped timeout options `chromote.timeout.command` and
@@ -34,7 +32,11 @@ CRAN release: 2026-12-10
   `chromote_error_command_timeout`, `chromote_error_event_timeout` and
   `chromote_error_connect_timeout`, which all inherit from
   `chromote_error_timeout`.
-  ([\#247](https://github.com/rstudio/chromote/issues/247))
+  ([\#247](https://github.com/rstudio/chromote/issues/247)) On the
+  default local launch path, a WebSocket connection timeout is retried
+  on fresh candidate ports and, if every attempt fails, surfaces as an
+  error of class `chromote_error_no_available_port` whose message and
+  parent carry the final attempt’s error.
 
 - All errors signaled by chromote now inherit from `chromote_error`, and
   each has a `chromote_error_<name>` class. The previous classes
@@ -55,6 +57,56 @@ CRAN release: 2026-12-10
   [`vignette("github-actions")`](https://rstudio.github.io/chromote/articles/github-actions.md).
 
 ### Bug fixes
+
+- When launching Chrome, chromote now skips a candidate debugging port
+  that already has a listener on 127.0.0.1 and tries another one,
+  without starting Chrome, up to the existing limit of ten candidate
+  ports. ([\#231](https://github.com/rstudio/chromote/issues/231),
+  [\#256](https://github.com/rstudio/chromote/issues/256))
+
+- A failed launch attempt no longer leaves a Chrome process behind. If a
+  browser stays alive but never serves a usable IPv4 DevTools endpoint,
+  chromote now terminates it before trying the next port. The same
+  applies when you supply a local `browser=` and initialization fails;
+  remote browsers are never terminated locally.
+  ([\#231](https://github.com/rstudio/chromote/issues/231),
+  [\#256](https://github.com/rstudio/chromote/issues/256))
+
+- `Chromote$new(multi_session = FALSE)` no longer fails with “Expected
+  string vector of length 1” on current versions of Chrome, whose
+  `/json` target list includes non-page targets. chromote now connects
+  to the first page target.
+  ([\#258](https://github.com/rstudio/chromote/issues/258))
+
+- A failed launch attempt now also stops browser processes started by a
+  wrapper launcher that exit on SIGTERM while their child ignores it.
+  ([\#231](https://github.com/rstudio/chromote/issues/231),
+  [\#256](https://github.com/rstudio/chromote/issues/256))
+
+- When every candidate port fails, the error is still of class
+  `chromote_error_no_available_port`, but it now shows the final
+  attempt’s detailed launch error, including the browser log paths,
+  instead of a generic “Cannot find an available port” message. The same
+  error is available as the condition’s parent.
+  ([\#231](https://github.com/rstudio/chromote/issues/231),
+  [\#256](https://github.com/rstudio/chromote/issues/256))
+
+- Chrome’s own log wording, such as a bind failure, is no longer used to
+  decide which launch errors are retried.
+  ([\#231](https://github.com/rstudio/chromote/issues/231),
+  [\#256](https://github.com/rstudio/chromote/issues/256))
+
+- When connecting to a locally launched browser, chromote now verifies
+  that the DevTools endpoint belongs to the Chrome process it just
+  launched, or to a descendant of that process (as when a wrapper
+  launcher such as `xvfb-run` starts the browser), before sending any
+  other command to it. If the endpoint belongs to some other browser, or
+  ownership cannot be established, chromote closes only its own
+  connection, cleans up the process it launched, and retries on a fresh
+  candidate port; it never sends `Browser.close` or any other command to
+  the unrelated endpoint. Detecting a descendant process uses the
+  suggested ps package; without it, only the launched process itself is
+  accepted. ([\#256](https://github.com/rstudio/chromote/issues/256))
 
 - Chrome now uses a unique profile directory under R’s
   [`tempdir()`](https://rdrr.io/r/base/tempfile.html) unless
