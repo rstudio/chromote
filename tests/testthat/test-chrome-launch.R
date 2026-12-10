@@ -449,21 +449,46 @@ test_that("launch_chrome() leaves a successful process alive", {
   )
 })
 
-test_that("Chrome$new() runs a supplied launcher once instead of retrying", {
-  calls <- 0
+test_that("Chrome$initialize() keeps its public signature", {
+  expect_named(formals(Chrome$public_methods$initialize), c("path", "args"))
+})
+
+test_that("ChromeLaunched adopts a launched process without launching again", {
+  rec <- local_fake_local_chrome()
   proc <- fake_process(character())
-  launcher <- function(path, args) {
-    calls <<- calls + 1
-    list(process = proc$process, port = 9333L)
-  }
+  res <- list(process = proc$process, port = 9333L)
 
-  browser <- Chrome$new("/path/to/chrome", character(), .launch = launcher)
+  browser <- ChromeLaunched$new("/path/to/chrome", res)
 
-  expect_equal(calls, 1)
   expect_identical(browser$get_process(), proc$process)
   expect_identical(browser$get_port(), 9333L)
   expect_identical(browser$get_host(), "127.0.0.1")
+  expect_identical(browser$get_path(), "/path/to/chrome")
+  expect_true(browser$is_local())
   expect_identical(proc$calls, character())
+  expect_length(rec$processes, 0)
+})
+
+test_that("ChromeLaunched is indistinguishable from a plain Chrome", {
+  proc <- fake_process(character())
+  res <- list(process = proc$process, port = 9333L)
+  browser <- ChromeLaunched$new("/path/to/chrome", res)
+
+  rec <- local_fake_local_chrome()
+  plain <- Chrome$new("/path/to/chrome", character())
+
+  expect_identical(class(browser), class(plain))
+  expect_true(inherits(browser, "Chrome"))
+  expect_true(inherits(browser, "Browser"))
+  expect_identical(
+    sort(names(browser)),
+    sort(names(plain))
+  )
+
+  copy <- browser$clone()
+  expect_identical(class(copy), class(plain))
+  expect_identical(copy$get_process(), proc$process)
+  expect_identical(copy$get_port(), 9333L)
 })
 
 test_that("launch_chrome() stops the port search when the browser relaunched itself", {

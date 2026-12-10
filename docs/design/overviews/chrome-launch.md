@@ -135,10 +135,12 @@ deadlocks.
 Two entry points share this lifecycle:
 
 - `Chromote$new()` with no `browser` argument runs the loop itself, so one
-  attempt covers process creation *and* connection. It passes
-  `Chrome$new(..., .launch = ...)` an internal launcher that calls
-  `launch_chrome_impl()` for the loop's candidate port (`.launch` is
-  documented "Internal use only").
+  attempt covers process creation *and* connection. Inside the attempt it
+  calls `launch_chrome_impl()` for the loop's candidate port and wraps the
+  result in `ChromeLaunched`, an unexported `Chrome` subclass. The subclass
+  has the same class vector as a plain `Chrome` and shares
+  `Chrome$initialize()`'s field assignments through `private$adopt()`, so
+  the public `Chrome$new()` signature carries no internal argument.
 - `launch_chrome()`, used by a direct `Chrome$new()`, wraps each candidate
   port in its own attempt, so a process that never serves an endpoint is
   cleaned up before the next port even though the connection is not part of

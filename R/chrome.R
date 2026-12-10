@@ -20,34 +20,40 @@ Chrome <- R6Class(
     #'   for a list of possible arguments. Defaults to [`get_chrome_args()`].
     #'   Unless `--user-data-dir` is supplied, Chrome uses a unique profile
     #'   directory under `tempdir()`, which R removes on normal R session exit.
-    #' @param .launch Internal use only.
     #' @return A new `Chrome` object.
     #' @seealso [`get_chrome_args()`]
-    initialize = function(
-      path = find_chrome(),
-      args = get_chrome_args(),
-      .launch = NULL
-    ) {
+    initialize = function(path = find_chrome(), args = get_chrome_args()) {
       if (is.null(path)) {
         stop("Invalid path to Chrome")
       }
-      # `.launch` lets `Chromote` run a single launch attempt that it owns,
-      # instead of the self-contained retry loop in `launch_chrome()`.
-      res <- if (is.null(.launch)) {
-        launch_chrome(path, args)
-      } else {
-        .launch(path, args)
-      }
-      private$host <- "127.0.0.1"
-      private$process <- res$process
-      private$port <- res$port
-      private$path <- path
+      private$adopt(path, launch_chrome(path, args))
     },
     #' @description Browser application path
     get_path = function() private$path
   ),
   private = list(
-    path = NULL
+    path = NULL,
+    # Takes ownership of an already launched browser, so that every way of
+    # constructing a local `Chrome` sets exactly the same fields.
+    adopt = function(path, res) {
+      private$host <- "127.0.0.1"
+      private$process <- res$process
+      private$port <- res$port
+      private$path <- path
+    }
+  )
+)
+
+# A `Chrome` whose process was already launched by `launch_chrome_impl()`.
+# `Chromote$new()` runs the launch itself so that the launch and the initial
+# connection are one guarded attempt per port. With a `NULL` classname the
+# class vector is the same as a plain `Chrome`'s, so the subclass is
+# indistinguishable from the exported class.
+ChromeLaunched <- R6Class(
+  NULL,
+  inherit = Chrome,
+  public = list(
+    initialize = function(path, res) private$adopt(path, res)
   )
 )
 
