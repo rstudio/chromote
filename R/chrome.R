@@ -747,34 +747,42 @@ launch_chrome_impl <- function(path, args, port, attempt) {
       # serves the port.
       verify <- chrome_verify()
 
+      msg <- "Failed to start Chrome. "
+      msg <- c(
+        msg,
+        if (verify$status == 0) {
+          "Chrome is available on your system, so this error may be a configuration issue. "
+        } else {
+          "Chrome does not appear to be runnable on your system. "
+        },
+        "Try `chromote_info()` to check and verify your settings. "
+      )
+      sandbox_advice <- chrome_sandbox_advice(error_logs)
+      if (!is.null(sandbox_advice)) {
+        msg <- c(msg, "\n\n", sandbox_advice)
+      }
+      if (nzchar(error_logs)) {
+        msg <- c(
+          msg,
+          sprintf(
+            "\nLog file: %s\nError:\n%s",
+            error_logs_path,
+            trimws(error_logs)
+          )
+        )
+      } else {
+        msg <- c(msg, "No error messages were logged.")
+      }
+      if (file.info(stdout_file)$size > 0) {
+        msg <- c(
+          msg,
+          "\nThe following log file may contain more information:\n",
+          stdout_file
+        )
+      }
+
       rlang::abort(
-        paste0(
-          "Failed to start Chrome. ",
-          if (verify$status == 0) {
-            "Chrome is available on your system, so this error may be a configuration issue. "
-          } else {
-            "Chrome does not appear to be runnable on your system. "
-          },
-          "Try `chromote_info()` to check and verify your settings. ",
-          if (!is.null(sandbox_advice <- chrome_sandbox_advice(error_logs))) {
-            paste0("\n\n", sandbox_advice)
-          },
-          if (nzchar(error_logs)) {
-            sprintf(
-              "\nLog file: %s\nError:\n%s",
-              error_logs_path,
-              trimws(error_logs)
-            )
-          } else {
-            "No error messages were logged."
-          },
-          if (file.info(stdout_file)$size > 0) {
-            paste0(
-              "\nThe following log file may contain more information:\n",
-              stdout_file
-            )
-          }
-        ),
+        paste0(msg, collapse = ""),
         class = chromote_error_class("stop_port_search", legacy = TRUE)
       )
     }

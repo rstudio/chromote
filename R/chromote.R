@@ -829,27 +829,32 @@ chromote_ownership_error <- function(
   observed_pid = NULL,
   parent = NULL
 ) {
+  msg <- sprintf("Browser ownership check failed: %s", problem)
+  if (!is.null(expected_pid)) {
+    msg <- c(
+      msg,
+      "i" = sprintf(
+        "chromote launched the browser process with pid %s.",
+        expected_pid
+      )
+    )
+  }
+  if (!is.null(observed_pid)) {
+    msg <- c(
+      msg,
+      "i" = sprintf(
+        "The endpoint reports a browser process with pid %s.",
+        observed_pid
+      )
+    )
+  }
+  msg <- c(
+    msg,
+    "i" = "chromote will not control or close an endpoint it cannot prove it launched."
+  )
+
   rlang::abort(
-    c(
-      sprintf("Browser ownership check failed: %s", problem),
-      if (!is.null(expected_pid)) {
-        c(
-          "i" = sprintf(
-            "chromote launched the browser process with pid %s.",
-            expected_pid
-          )
-        )
-      },
-      if (!is.null(observed_pid)) {
-        c(
-          "i" = sprintf(
-            "The endpoint reports a browser process with pid %s.",
-            observed_pid
-          )
-        )
-      },
-      "i" = "chromote will not control or close an endpoint it cannot prove it launched."
-    ),
+    msg,
     class = chromote_error_class("browser_ownership"),
     expected_pid = expected_pid,
     observed_pid = observed_pid,
