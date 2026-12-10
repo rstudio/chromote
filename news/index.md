@@ -2,6 +2,8 @@
 
 ## chromote 0.6.0
 
+CRAN release: 2026-12-10
+
 ### New features
 
 - New scoped timeout options `chromote.timeout.command` and
