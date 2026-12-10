@@ -28,7 +28,9 @@ test_that("a successful default local attempt leaves its process alive and disar
   expect_identical(fake_process_actions(proc), character())
   expect_length(rec$websockets, 1)
   expect_identical(rec$websockets[[1]]$closed, 0L)
-  expect_identical(rec$websockets[[1]]$sent, character())
+  # The only command sent before ownership was established is the read-only
+  # identity request.
+  expect_identical(rec$websockets[[1]]$methods, "SystemInfo.getProcessInfo")
 
   # The browser is the spawned process, with a matching fixed port and the
   # exact origin allowlist.
@@ -73,7 +75,7 @@ test_that("an occupied candidate is skipped without cleanup before the default a
   expect_true(proc$alive)
   expect_identical(fake_process_actions(proc), character())
   expect_identical(rec$websockets[[1]]$closed, 0L)
-  expect_identical(rec$websockets[[1]]$sent, character())
+  expect_identical(rec$websockets[[1]]$methods, "SystemInfo.getProcessInfo")
   expect_identical(b$get_browser()$get_process(), proc$process)
 })
 
@@ -286,6 +288,9 @@ test_that("a supplied remote browser connects as a single attempt", {
   expect_length(rec$spawn_args, 0)
   expect_length(rec$websockets, 1)
   expect_identical(rec$websockets[[1]]$closed, 0L)
+  # A remote browser skips the ownership check entirely: no CDP command,
+  # not even the read-only identity request, is sent during initialization.
+  expect_identical(rec$websockets[[1]]$methods, character())
   expect_identical(b$get_browser(), remote)
   expect_true(bindingIsLocked("protocol", b))
 })
@@ -327,4 +332,351 @@ test_that("the verification hook runs after the handshake and before listeners",
   expect_identical(rec$websockets[[1]]$closed, 1L)
   expect_true(rec$processes[[2]]$alive)
   expect_true(bindingIsLocked("protocol", b))
+})
+
+# Browser ownership verification -------------------------------------------
+#
+# Before chromote sends any normal browser command to a locally launched
+# browser, it must prove that the endpoint belongs to the process it spawned
+# (see rstudio/chromote#256). The fake endpoint answers the read-only
+# `SystemInfo.getProcessInfo` request with a chosen process list, and records
+# every command it receives.
+
+mismatch_responder <- function(pid = 999) {
+  force(pid)
+  function(method, params, id) {
+    if (identical(method, "SystemInfo.getProcessInfo")) {
+      list(processInfo = list(list(type = "browser", id = pid, cpuTime = 0)))
+    }
+  }
+}
+
+test_that("a matching CDP browser pid completes initialization", {
+  rec <- local_fake_local_chrome()
+
+  b <- Chromote$new()
+
+  proc <- rec$processes[[1]]
+  expect_true(proc$alive)
+  expect_identical(fake_process_actions(proc), character())
+  expect_identical(rec$websockets[[1]]$closed, 0L)
+  # Exactly one read-only identity request, sent before any normal command.
+  expect_identical(rec$websockets[[1]]$methods, "SystemInfo.getProcessInfo")
+  expect_length(rec$websockets[[1]]$sent, 1)
+  expect_true(bindingIsLocked("protocol", b))
+})
+
+test_that("a pid mismatch retries on a fresh candidate and only then takes control", {
+  rec <- local_fake_local_chrome(
+    ws_fn = function(index) {
+      # The first endpoint reports a foreign browser pid; the retry reports
+      # the pid of the process chromote actually spawned.
+      fake_websocket(respond = if (index == 1) mismatch_responder() else default_cdp_responder())
+    }
+  )
+
+  b <- Chromote$new()
+
+  expect_length(rec$processes, 2)
+  # The mismatched attempt was cleaned up: its process terminated and reaped,
+  # its WebSocket closed.
+  expect_false(rec$processes[[1]]$alive)
+  expect_identical(fake_process_actions(rec$processes[[1]]), c("SIGTERM", "wait", "wait"))
+  expect_identical(rec$websockets[[1]]$closed, 1L)
+  # Cleanup is disarmed only for the matching attempt.
+  expect_true(rec$processes[[2]]$alive)
+  expect_identical(fake_process_actions(rec$processes[[2]]), character())
+  expect_identical(rec$websockets[[2]]$closed, 0L)
+  expect_identical(rec$websockets[[2]]$methods, "SystemInfo.getProcessInfo")
+  expect_identical(b$get_browser()$get_process(), rec$processes[[2]]$process)
+  # Fresh candidates: the two attempts did not share a port.
+  expect_true(length(unique(fake_spawn_ports(rec))) == 2)
+  expect_true(bindingIsLocked("protocol", b))
+})
+
+test_that("a persistent mismatch exhausts the retry bound without controlling the endpoint", {
+  rec <- local_fake_local_chrome(
+    ws_fn = function(index) fake_websocket(respond = mismatch_responder())
+  )
+
+  expect_error(Chromote$new(), class = "error_no_available_port")
+
+  # Every spawned process was terminated and reaped; every WebSocket closed.
+  for (proc in rec$processes) {
+    expect_false(proc$alive)
+    expect_identical(fake_process_actions(proc), c("SIGTERM", "wait", "wait"))
+  }
+  for (ws in rec$websockets) {
+    expect_identical(ws$closed, 1L)
+  }
+
+  # The unrelated endpoints received nothing but the read-only identity
+  # request: no Browser.close, no target/session creation, no event
+  # registration, no other control command.
+  for (ws in rec$websockets) {
+    expect_identical(ws$methods, "SystemInfo.getProcessInfo")
+  }
+
+  # The final diagnostics name both pids and keep the ownership error as the
+  # parent.
+  err <- tryCatch(Chromote$new(), error = identity)
+  expect_s3_class(err$parent, "chromote_error_browser_ownership")
+  expect_match(conditionMessage(err), "pid 12345", fixed = TRUE)
+  expect_match(conditionMessage(err), "pid 999", fixed = TRUE)
+  # The pid fields live on the ownership error; the exhausted wrapper only
+  # carries the message and the parent.
+  expect_equal(err$parent$expected_pid, 12345)
+  expect_equal(err$parent$observed_pid, 999)
+})
+
+test_that("a supplied local browser with a mismatching pid fails its single attempt safely", {
+  rec <- local_fake_local_chrome(
+    ws_fn = function(index) fake_websocket(respond = mismatch_responder())
+  )
+  proc <- fake_process(character(), listening = TRUE)
+
+  # No process-creation loop for a supplied browser: one attempt, then the
+  # ownership error surfaces directly.
+  expect_error(
+    Chromote$new(browser = FakeLocalBrowser$new(proc)),
+    class = "chromote_error_browser_ownership"
+  )
+
+  expect_length(rec$websockets, 1)
+  expect_false(proc$alive)
+  expect_identical(fake_process_actions(proc), c("SIGTERM", "wait", "wait"))
+  expect_identical(rec$websockets[[1]]$closed, 1L)
+  expect_identical(rec$websockets[[1]]$methods, "SystemInfo.getProcessInfo")
+})
+
+test_that("an identity request error is retained as the parent of the ownership error", {
+  rec <- local_fake_local_chrome(
+    ws_fn = function(index) {
+      fake_websocket(respond = function(method, params, id) {
+        if (identical(method, "SystemInfo.getProcessInfo")) {
+          fake_cdp_error("Method not found")
+        }
+      })
+    }
+  )
+
+  expect_error(Chromote$new(), class = "error_no_available_port")
+  # The endpoint still only ever saw the read-only identity request.
+  for (ws in rec$websockets) {
+    expect_identical(ws$methods, "SystemInfo.getProcessInfo")
+    expect_identical(ws$closed, 1L)
+  }
+
+  err <- tryCatch(Chromote$new(), error = identity)
+  expect_s3_class(err$parent, "chromote_error_browser_ownership")
+  expect_match(conditionMessage(err$parent), "identity request", fixed = TRUE)
+  # The CDP error itself is retained one level further down.
+  expect_s3_class(err$parent$parent, "chromote_error_command")
+  expect_match(conditionMessage(err$parent$parent), "Method not found", fixed = TRUE)
+})
+
+test_that("an unavailable SystemInfo domain fails ownership without control", {
+  rec <- local_fake_local_chrome(
+    protocol_fn = function(index) fake_protocol_spec(system_info = FALSE)
+  )
+
+  expect_error(Chromote$new(), class = "error_no_available_port")
+  # Nothing at all could be sent, and no attempt was left alive.
+  for (ws in rec$websockets) {
+    expect_identical(ws$methods, character())
+    expect_identical(ws$closed, 1L)
+  }
+  for (proc in rec$processes) {
+    expect_false(proc$alive)
+  }
+
+  err <- tryCatch(Chromote$new(), error = identity)
+  expect_s3_class(err$parent, "chromote_error_browser_ownership")
+  expect_match(
+    conditionMessage(err$parent),
+    "SystemInfo.getProcessInfo",
+    fixed = TRUE
+  )
+})
+
+test_that("a stale grafted SystemInfo binding from a failed attempt is not trusted", {
+  # Attempt 1 mismatches with SystemInfo in its protocol; attempt 2's protocol
+  # no longer exposes the domain. The stale domain binding attempt 1 grafted
+  # onto the Chromote must not be used to send anything.
+  rec <- local_fake_local_chrome(
+    ws_fn = function(index) {
+      fake_websocket(respond = if (index == 1) mismatch_responder())
+    },
+    protocol_fn = function(index) fake_protocol_spec(system_info = index == 1)
+  )
+
+  expect_error(Chromote$new(), class = "error_no_available_port")
+
+  expect_identical(rec$websockets[[1]]$methods, "SystemInfo.getProcessInfo")
+  for (i in seq_along(rec$websockets)[-1]) {
+    expect_identical(rec$websockets[[i]]$methods, character())
+  }
+  for (ws in rec$websockets) {
+    expect_identical(ws$closed, 1L)
+  }
+  for (proc in rec$processes) {
+    expect_false(proc$alive)
+  }
+
+  err <- tryCatch(Chromote$new(), error = identity)
+  expect_s3_class(err$parent, "chromote_error_browser_ownership")
+  expect_match(
+    conditionMessage(err$parent),
+    "SystemInfo.getProcessInfo",
+    fixed = TRUE
+  )
+})
+
+test_that("an unanswered identity request times out into the same safe cleanup", {
+  rec <- local_fake_local_chrome(
+    ws_fn = function(index) fake_websocket(respond = function(method, params, id) NULL)
+  )
+  proc <- fake_process(character(), listening = TRUE)
+
+  withr::local_options(chromote.timeout.command = 1)
+  err <- tryCatch(
+    Chromote$new(browser = FakeLocalBrowser$new(proc)),
+    error = identity
+  )
+
+  # The unanswered identity request's command timeout is retained as the
+  # parent, and the attempt was still cleaned up.
+  expect_s3_class(err, "chromote_error_browser_ownership")
+  expect_s3_class(err$parent, "chromote_error_command_timeout")
+  expect_false(proc$alive)
+  expect_identical(fake_process_actions(proc), c("SIGTERM", "wait", "wait"))
+  expect_identical(rec$websockets[[1]]$closed, 1L)
+  expect_identical(rec$websockets[[1]]$methods, "SystemInfo.getProcessInfo")
+})
+
+test_that("a result without exactly one usable browser pid fails ownership", {
+  # No browser entry at all.
+  rec <- local_fake_local_chrome(
+    ws_fn = function(index) {
+      fake_websocket(respond = function(method, params, id) {
+        if (identical(method, "SystemInfo.getProcessInfo")) {
+          list(processInfo = list(list(type = "renderer", id = 2, cpuTime = 0)))
+        }
+      })
+    }
+  )
+  expect_error(Chromote$new(browser = FakeLocalBrowser$new(fake_process(character()))), "browser process entry")
+
+  # Two browser entries.
+  rec <- local_fake_local_chrome(
+    ws_fn = function(index) {
+      fake_websocket(respond = function(method, params, id) {
+        if (identical(method, "SystemInfo.getProcessInfo")) {
+          list(processInfo = list(
+            list(type = "browser", id = 12345, cpuTime = 0),
+            list(type = "browser", id = 12346, cpuTime = 0)
+          ))
+        }
+      })
+    }
+  )
+  err <- tryCatch(
+    Chromote$new(browser = FakeLocalBrowser$new(fake_process(character()))),
+    error = identity
+  )
+  expect_s3_class(err, "chromote_error_browser_ownership")
+  expect_match(conditionMessage(err), "2 browser process entries", fixed = TRUE)
+
+  # A browser entry without a usable pid.
+  rec <- local_fake_local_chrome(
+    ws_fn = function(index) {
+      fake_websocket(respond = function(method, params, id) {
+        if (identical(method, "SystemInfo.getProcessInfo")) {
+          list(processInfo = list(list(type = "browser", cpuTime = 0)))
+        }
+      })
+    }
+  )
+  err <- tryCatch(
+    Chromote$new(browser = FakeLocalBrowser$new(fake_process(character()))),
+    error = identity
+  )
+  expect_s3_class(err, "chromote_error_browser_ownership")
+  expect_match(conditionMessage(err), "usable OS process id", fixed = TRUE)
+
+  # In every failure shape the spawned process was cleaned up and only the
+  # read-only identity request reached the endpoint.
+  for (ws in rec$websockets) {
+    expect_identical(ws$methods, "SystemInfo.getProcessInfo")
+  }
+})
+
+test_that("chromote_browser_pid_from_process_info() parses synthetic process lists", {
+  ok <- list(processInfo = list(list(type = "browser", id = 8805, cpuTime = 0.6)))
+  expect_identical(chromote_browser_pid_from_process_info(ok), 8805)
+
+  # A newer-schema osProcessId field wins over id.
+  new_schema <- list(processInfo = list(list(
+    type = "browser",
+    osProcessId = 4242,
+    id = 1,
+    cpuTime = 0
+  )))
+  expect_identical(chromote_browser_pid_from_process_info(new_schema), 4242)
+
+  # Non-browser entries are ignored.
+  mixed <- list(processInfo = list(
+    list(type = "renderer", id = 2, cpuTime = 0),
+    list(type = "browser", id = 3, cpuTime = 0),
+    list(type = "GPU", id = 4, cpuTime = 0)
+  ))
+  expect_identical(chromote_browser_pid_from_process_info(mixed), 3)
+
+  expect_match(
+    chromote_browser_pid_from_process_info(list(processInfo = NULL)),
+    "process list",
+    fixed = TRUE
+  )
+  expect_match(
+    chromote_browser_pid_from_process_info(list(processInfo = list())),
+    "browser process entry",
+    fixed = TRUE
+  )
+  expect_match(
+    chromote_browser_pid_from_process_info(list(processInfo = list(
+      list(type = "browser", id = 1, cpuTime = 0),
+      list(type = "browser", id = 2, cpuTime = 0)
+    ))),
+    "2 browser process entries",
+    fixed = TRUE
+  )
+  expect_match(
+    chromote_browser_pid_from_process_info(list(processInfo = list(list(type = "browser")))),
+    "usable OS process id",
+    fixed = TRUE
+  )
+  expect_match(
+    chromote_browser_pid_from_process_info(list(processInfo = list(list(type = "browser", id = 0)))),
+    "usable OS process id",
+    fixed = TRUE
+  )
+  expect_match(
+    chromote_browser_pid_from_process_info(list(processInfo = list(list(type = "browser", id = "7")))),
+    "usable OS process id",
+    fixed = TRUE
+  )
+})
+
+test_that("a real local browser's CDP browser pid matches the spawned process", {
+  skip_if_no_chromote()
+
+  b <- Chromote$new()
+  withr::defer(b$close())
+
+  expected <- b$get_browser()$get_process()$get_pid()
+  result <- b$SystemInfo$getProcessInfo(wait_ = TRUE)
+  observed <- chromote_browser_pid_from_process_info(result)
+
+  expect_type(observed, "double")
+  expect_equal(observed, as.numeric(expected))
 })
