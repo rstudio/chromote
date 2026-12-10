@@ -171,8 +171,9 @@ browse_url <- function(path, chromote) {
 #' 3. If `startup()` fails with an error classed with errors in `stop_on`,
 #'    (`error_stop_port_search` or `system_command_error` by default), we stop
 #'    the port search and rethrow the fatal error.
-#' 4. If we try `n` random ports, the port search stops with an informative
-#'    error that includes the last port attempt error.
+#' 4. If we try `n` random ports, the port search stops with an error whose
+#'    message is the last port attempt's detailed condition, which is also
+#'    kept as the error's parent.
 #'
 #' @param startup A function that takes a `port` argument, where `port` will be
 #'   randomly selected. When successful, `startup()` should return a non-NULL
@@ -237,8 +238,15 @@ with_random_port <- function(
     }
   }
 
+  # Exhausted: keep the final attempt's detailed condition as the parent and
+  # take its message as the top-level message, so users see the real launch
+  # error and its logs instead of a generic unavailable-port message.
   rlang::abort(
-    "Cannot find an available port. Please try again.",
+    if (is.null(err_port)) {
+      "Cannot find an available port. Please try again."
+    } else {
+      conditionMessage(err_port)
+    },
     class = chromote_error_class("no_available_port", legacy = TRUE),
     parent = err_port
   )

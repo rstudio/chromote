@@ -6,7 +6,11 @@ test_that("launch_chrome() uses a unique profile under tempdir() for each launch
       stop("spawn failed")
     }
   )
-  local_mocked_bindings(process = fake_process, .package = "chromote")
+  local_mocked_bindings(
+    process = fake_process,
+    chrome_port_has_listener = function(port) FALSE,
+    .package = "chromote"
+  )
 
   for (i in seq_len(2)) {
     expect_error(
@@ -37,7 +41,11 @@ test_that("launch_chrome() preserves explicit user data directories", {
       stop("spawn failed")
     }
   )
-  local_mocked_bindings(process = fake_process, .package = "chromote")
+  local_mocked_bindings(
+    process = fake_process,
+    chrome_port_has_listener = function(port) FALSE,
+    .package = "chromote"
+  )
 
   profile <- file.path(withr::local_tempdir(), "my profile")
   for (profile_args in list(
@@ -65,7 +73,11 @@ test_that("only the user-data-dir switch suppresses the temporary profile", {
       stop("spawn failed")
     }
   )
-  local_mocked_bindings(process = fake_process, .package = "chromote")
+  local_mocked_bindings(
+    process = fake_process,
+    chrome_port_has_listener = function(port) FALSE,
+    .package = "chromote"
+  )
 
   args <- c("--user-data-directory=other", "--other=--user-data-dir=other")
   expect_error(
@@ -117,7 +129,11 @@ test_that("launch_chrome() stops port search when the OS cannot spawn Chrome", {
       rlang::cnd_signal(original)
     }
   )
-  local_mocked_bindings(process = fake_process, .package = "chromote")
+  local_mocked_bindings(
+    process = fake_process,
+    chrome_port_has_listener = function(port) FALSE,
+    .package = "chromote"
+  )
 
   err <- expect_error(
     launch_chrome("/path/to/missing-chrome", args = character()),
@@ -139,7 +155,11 @@ test_that("launch_chrome() passes bare command names to processx unchanged", {
       stop("spawn failed")
     }
   )
-  local_mocked_bindings(process = fake_process, .package = "chromote")
+  local_mocked_bindings(
+    process = fake_process,
+    chrome_port_has_listener = function(port) FALSE,
+    .package = "chromote"
+  )
 
   expect_error(
     launch_chrome("chrome-not-on-path", args = character()),
@@ -160,7 +180,11 @@ test_that("launch_chrome() stops after one spawn attempt with real processx", {
       real_process$new(...)
     }
   )
-  local_mocked_bindings(process = fake_process, .package = "chromote")
+  local_mocked_bindings(
+    process = fake_process,
+    chrome_port_has_listener = function(port) FALSE,
+    .package = "chromote"
+  )
 
   missing <- file.path(withr::local_tempdir(), "chrome")
   err <- expect_error(
@@ -174,35 +198,192 @@ test_that("launch_chrome() stops after one spawn attempt with real processx", {
   expect_match(conditionMessage(err), missing, fixed = TRUE)
 })
 
-test_that("launch_chrome() still retries other ports for retryable errors", {
-  # Process starts but dies before exposing the debugging port, which is a
-  # generic error that should be retried on a new port. Chrome reports an
-  # in-use port with this message and exits without ever serving the port.
+test_that("chrome_port_has_listener() detects a real IPv4 listener without closing it", {
+  skip_on_cran()
+  skip_if(!exists("serverSocket", "package:base"), "serverSocket() not available")
+
+  # Bind a real IPv4 listener, retrying until a free port is found.
+  srv <- NULL
+  port <- NULL
+  for (i in seq_len(10)) {
+    candidate <- sample(setdiff(1024:49151, unsafe_ports), 1)
+    srv <- tryCatch(serverSocket(port = candidate), error = function(e) NULL)
+    if (!is.null(srv)) {
+      port <- candidate
+      break
+    }
+  }
+  skip_if(is.null(srv), "could not bind a test listener")
+  withr::defer(if (!is.null(srv)) try(close(srv), silent = TRUE))
+
+  expect_true(chrome_port_has_listener(port))
+  # A released probe connection does not close the listener.
+  expect_true(chrome_port_has_listener(port))
+  con <- tryCatch(
+    socketConnection("127.0.0.1", port, open = "r+b", timeout = 1),
+    error = function(e) NULL
+  )
+  expect_false(is.null(con))
+  if (!is.null(con)) {
+    close(con)
+  }
+
+  close(srv)
+  srv <- NULL
+  expect_false(chrome_port_has_listener(port))
+})
+
+test_that("launch_chrome() skips candidates whose port already has a listener", {
+  rec <- local_fake_local_chrome()
+  probed <- integer()
+  local_mocked_bindings(
+    chrome_port_has_listener = function(port) {
+      probed <<- c(probed, port)
+      TRUE
+    },
+    .package = "chromote"
+  )
+
+  err <- expect_error(
+    launch_chrome("/path/to/chrome", args = character()),
+    class = "error_no_available_port"
+  )
+
+  # Every candidate was probed and rejected without a single spawn, and the
+  # preflight rejection is an ordinary retryable launch error.
+  expect_length(rec$spawn_args, 0)
+  expect_length(unique(probed), 10)
+  expect_false(rlang::cnd_inherits(err, "error_stop_port_search"))
+  expect_match(conditionMessage(err), "already has a listener", fixed = TRUE)
+})
+
+test_that("launch_chrome() launches when the preflight finds no listener", {
+  # Tolerates the probe/bind race: a clear probe still spawns Chrome.
+  probed <- integer()
+  rec <- local_fake_local_chrome()
+  local_mocked_bindings(
+    chrome_port_has_listener = function(port) {
+      probed <<- c(probed, port)
+      FALSE
+    },
+    .package = "chromote"
+  )
+
+  res <- launch_chrome("/path/to/chrome", args = character())
+
+  expect_length(probed, 1)
+  expect_length(rec$processes, 1)
+  expect_identical(res$process, rec$processes[[1]]$process)
+})
+
+test_that("an alive browser that advertises only an IPv6 endpoint is cleaned up and retried", {
+  # The occupied-port reproduction: the browser stays alive, cannot serve the
+  # requested IPv4 port, and announces an IPv6 DevTools endpoint instead.
+  # chromote does not recognize IPv6 endpoints, so the attempt times out,
+  # cleans up its own process, and retries on a fresh candidate port. No
+  # assertion depends on the browser's log wording.
+  withr::local_options(chromote.timeout.connect = 0.2)
   rec <- local_fake_local_chrome(
     process_fn = function(args, index) {
       fake_process(
         args,
-        alive = FALSE,
-        error_logs = "[ERROR:devtools_http_handler.cc] bind() returned an error: Address already in use"
+        alive = TRUE,
+        error_logs = sprintf(
+          "DevTools listening on ws://[::1]:%d/devtools/browser/x",
+          fake_process_port(args)
+        )
       )
     }
   )
-  local_mocked_bindings(
-    chrome_verify = function(...) list(status = 1),
-    .package = "chromote"
-  )
-  withr::local_options(chromote.timeout = 1)
 
   expect_error(
     launch_chrome("/path/to/chrome", args = character()),
     class = "error_no_available_port"
   )
+
   expect_length(rec$processes, 10)
   expect_length(unique(fake_spawn_ports(rec)), 10)
-  # Each exited process is reaped through its handle and never signaled.
+  # No spawned fake survives its failed attempt.
   for (proc in rec$processes) {
-    expect_identical(fake_process_actions(proc), "wait")
+    expect_false(proc$alive)
+    expect_identical(fake_process_actions(proc), c("SIGTERM", "wait", "wait"))
   }
+})
+
+test_that("a persistent non-port early exit stops after one spawn with its diagnostics", {
+  rec <- local_fake_local_chrome(
+    process_fn = function(args, index) {
+      fake_process(
+        args,
+        alive = FALSE,
+        error_logs = "[FATAL:some_component] Unrelated startup failure",
+        stdout_logs = "some stdout content"
+      )
+    }
+  )
+  local_mocked_bindings(
+    chrome_wait_for_debug_port = function(...) FALSE,
+    chrome_verify = function(...) list(status = 1),
+    .package = "chromote"
+  )
+
+  err <- expect_error(
+    launch_chrome("/path/to/chrome", args = character()),
+    class = "error_stop_port_search"
+  )
+
+  expect_false(rlang::cnd_inherits(err, "error_no_available_port"))
+  expect_length(rec$processes, 1)
+  msg <- conditionMessage(err)
+  expect_match(msg, "Failed to start Chrome.", fixed = TRUE)
+  expect_match(msg, "Unrelated startup failure", fixed = TRUE)
+  expect_match(msg, rec$processes[[1]]$process$get_error_file(), fixed = TRUE)
+  expect_match(msg, rec$processes[[1]]$process$get_output_file(), fixed = TRUE)
+})
+
+test_that("a bind-looking message in an exited process is not treated as a port conflict", {
+  # No browser serves the debugging port, so the early exit is fatal even
+  # though the browser logged something that resembles a bind failure.
+  rec <- local_fake_local_chrome(
+    process_fn = function(args, index) {
+      fake_process(
+        args,
+        alive = FALSE,
+        error_logs = "[ERROR:devtools_http_handler.cc] bind() failed: Address already in use"
+      )
+    }
+  )
+  local_mocked_bindings(
+    chrome_wait_for_debug_port = function(...) FALSE,
+    chrome_verify = function(...) list(status = 1),
+    .package = "chromote"
+  )
+
+  expect_error(
+    launch_chrome("/path/to/chrome", args = character()),
+    class = "error_stop_port_search"
+  )
+  expect_length(rec$processes, 1)
+})
+
+test_that("exhausted retries keep the no-available-port classes and the final error", {
+  withr::local_options(chromote.timeout.connect = 0)
+  rec <- local_fake_local_chrome(
+    process_fn = function(args, index) fake_process(args, listening = FALSE)
+  )
+
+  err <- expect_error(
+    launch_chrome("/path/to/chrome", args = character()),
+    class = "error_no_available_port"
+  )
+
+  expect_true(rlang::cnd_inherits(err, "chromote_error_no_available_port"))
+  # The final attempt's condition is the parent, and its detailed message
+  # (including the browser log paths) is the top-level message.
+  final <- err$parent
+  expect_s3_class(final, "chromote_error_launch_timeout")
+  expect_identical(err$message, conditionMessage(final))
+  expect_match(conditionMessage(err), "Browser log file: ", fixed = TRUE)
 })
 
 test_that("launch_chrome() cleans up a live process that never serves an endpoint", {

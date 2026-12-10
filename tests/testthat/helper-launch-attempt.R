@@ -13,6 +13,7 @@ fake_process <- function(
   alive = TRUE,
   term_exits = TRUE,
   error_logs = character(),
+  stdout_logs = character(),
   listening = FALSE,
   port = fake_process_port(args)
 ) {
@@ -33,7 +34,7 @@ fake_process <- function(
     ),
     error_file
   )
-  file.create(output_file)
+  writeLines(stdout_logs, output_file)
 
   record <- function(name) state$calls <- c(state$calls, name)
 
@@ -143,6 +144,8 @@ fake_protocol_spec <- function() {
 #   (default: a live process that serves its DevTools endpoint).
 # * `ws_fn(index)` returns a `fake_websocket()` state for the nth WebSocket.
 # * `protocol_fn(index)` is called for the nth protocol fetch and may error.
+#
+# The port-listener preflight is mocked to report every candidate as free;
 local_fake_local_chrome <- function(
   process_fn = function(args, index) fake_process(args, listening = TRUE),
   ws_fn = function(index) fake_websocket(),
@@ -166,6 +169,7 @@ local_fake_local_chrome <- function(
 
   testthat::local_mocked_bindings(
     process = fake_process_class,
+    chrome_port_has_listener = function(port) FALSE,
     chrome_protocol_endpoint_ready = function(port) TRUE,
     fromJSON = function(txt, ...) {
       port <- sub(".*127\\.0\\.0\\.1:([0-9]+).*", "\\1", txt)
