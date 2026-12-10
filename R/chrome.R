@@ -457,6 +457,33 @@ chrome_debug_port_open <- function(port) {
   )
 }
 
+# Whether something already listens on 127.0.0.1:<port>. Opening a client
+# connection means the candidate port is occupied; any failure to establish
+# one leaves it eligible. This is a probe, not a reservation: Chrome can
+# still lose the port to another process between the probe and its bind,
+# which the port-search retry tolerates. A successful probe connection is
+# always closed again.
+chrome_port_has_listener <- function(port) {
+  con <- tryCatch(
+    suppressWarnings(
+      socketConnection(
+        host = "127.0.0.1",
+        port = port,
+        server = FALSE,
+        open = "r+b",
+        blocking = TRUE,
+        timeout = 0.5
+      )
+    ),
+    error = function(e) NULL
+  )
+  if (is.null(con)) {
+    return(FALSE)
+  }
+  on.exit(try(close(con), silent = TRUE), add = TRUE)
+  TRUE
+}
+
 # The relaunched child needs a moment to start serving the port.
 chrome_wait_for_debug_port <- function(port, timeout = 3) {
   end <- Sys.time() + timeout
@@ -665,6 +692,17 @@ launch_chrome_impl <- function(path, args, port, attempt) {
     )
   }
 
+  # Skip candidates that already have a listener before spawning Chrome.
+  if (chrome_port_has_listener(port)) {
+    rlang::abort(
+      sprintf(
+        "Port 127.0.0.1:%d already has a listener, so it cannot be used for Chrome's debugging port.",
+        port
+      ),
+      class = chromote_error_class("port_occupied")
+    )
+  }
+
   # A spawn failure does not depend on the port, so stop the port search here.
   p <- tryCatch(
     process$new(
@@ -704,12 +742,8 @@ launch_chrome_impl <- function(path, args, port, attempt) {
 
       # If the debugging port is open, the browser relaunched itself and a
       # child process holds the port; retrying would orphan more browsers
-      # (#243). A "bind() returned an error" message means a genuine port
-      # conflict, which should still be retried.
-      if (
-        !grepl("bind() returned an error", error_logs, fixed = TRUE) &&
-          chrome_wait_for_debug_port(port)
-      ) {
+      # (#243).
+      if (chrome_wait_for_debug_port(port)) {
         rlang::abort(
           c(
             sprintf(
@@ -727,34 +761,42 @@ launch_chrome_impl <- function(path, args, port, attempt) {
         )
       }
 
+      # Every other early exit recurs on every candidate port, so stop the
+      # port search with the browser's own diagnostics. A message that merely
+      # looks like a port conflict (e.g. a bind failure in the browser's
+      # logs) does not change this: the process is gone and no browser
+      # serves the port.
       verify <- chrome_verify()
 
-      stop(
-        "Failed to start chrome. ",
-        if (verify$status == 0) {
-          "Chrome is available on your system, so this error may be a configuration issue. "
-        } else {
-          "Chrome does not appear to be runnable on your system. "
-        },
-        "Try `chromote_info()` to check and verify your settings. ",
-        if (!is.null(sandbox_advice <- chrome_sandbox_advice(error_logs))) {
-          paste0("\n\n", sandbox_advice)
-        },
-        if (nzchar(error_logs)) {
-          sprintf(
-            "\nLog file: %s\nError:\n%s",
-            error_logs_path,
-            trimws(error_logs)
-          )
-        } else {
-          "No error messages were logged."
-        },
-        if (file.info(stdout_file)$size > 0) {
-          paste0(
-            "\nThe following log file may contain more information:\n",
-            stdout_file
-          )
-        }
+      rlang::abort(
+        paste0(
+          "Failed to start Chrome. ",
+          if (verify$status == 0) {
+            "Chrome is available on your system, so this error may be a configuration issue. "
+          } else {
+            "Chrome does not appear to be runnable on your system. "
+          },
+          "Try `chromote_info()` to check and verify your settings. ",
+          if (!is.null(sandbox_advice <- chrome_sandbox_advice(error_logs))) {
+            paste0("\n\n", sandbox_advice)
+          },
+          if (nzchar(error_logs)) {
+            sprintf(
+              "\nLog file: %s\nError:\n%s",
+              error_logs_path,
+              trimws(error_logs)
+            )
+          } else {
+            "No error messages were logged."
+          },
+          if (file.info(stdout_file)$size > 0) {
+            paste0(
+              "\nThe following log file may contain more information:\n",
+              stdout_file
+            )
+          }
+        ),
+        class = chromote_error_class("stop_port_search", legacy = TRUE)
       )
     }
 
@@ -792,9 +834,22 @@ launch_chrome_impl <- function(path, args, port, attempt) {
 
   if (!connected) {
     # The process is alive but never served a usable endpoint. The attempt
-    # guard cleans it up and a fresh candidate port is tried.
+    # guard cleans it up and a fresh candidate port is tried. The browser's
+    # logs stay attached to the error so that an exhausted port search can
+    # still show them.
+    error_logs_path <- p$get_error_file()
+    stdout_file <- p$get_output_file()
     rlang::abort(
-      paste("Chrome debugging port not open after", timeout, "seconds."),
+      c(
+        paste("Chrome debugging port not open after", timeout, "seconds."),
+        sprintf("Browser log file: %s", error_logs_path),
+        if (file.info(stdout_file)$size > 0) {
+          sprintf(
+            "The following log file may contain more information: %s",
+            stdout_file
+          )
+        }
+      ),
       class = chromote_error_class("launch_timeout")
     )
   }
