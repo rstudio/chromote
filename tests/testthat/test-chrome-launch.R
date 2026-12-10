@@ -175,30 +175,18 @@ test_that("launch_chrome() stops after one spawn attempt with real processx", {
 })
 
 test_that("launch_chrome() still retries other ports for retryable errors", {
-  attempts <- 0
-  log_dir <- withr::local_tempdir()
-  fake_process <- list(
-    new = function(...) {
-      attempts <<- attempts + 1
-      # Process starts but dies before exposing the debugging port, which is
-      # a generic error that should be retried on a new port.
-      error_file <- tempfile(tmpdir = log_dir)
-      output_file <- tempfile(tmpdir = log_dir)
-      # Chrome reports an in-use port with this message and exits without
-      # ever serving the debugging port.
-      writeLines(
-        "[ERROR:devtools_http_handler.cc] bind() returned an error: Address already in use",
-        error_file
-      )
-      file.create(output_file)
-      list(
-        is_alive = function() FALSE,
-        get_error_file = function() error_file,
-        get_output_file = function() output_file
+  # Process starts but dies before exposing the debugging port, which is a
+  # generic error that should be retried on a new port. Chrome reports an
+  # in-use port with this message and exits without ever serving the port.
+  rec <- local_fake_local_chrome(
+    process_fn = function(args, index) {
+      fake_process(
+        args,
+        alive = FALSE,
+        error_logs = "[ERROR:devtools_http_handler.cc] bind() returned an error: Address already in use"
       )
     }
   )
-  local_mocked_bindings(process = fake_process, .package = "chromote")
   local_mocked_bindings(
     chrome_verify = function(...) list(status = 1),
     .package = "chromote"
@@ -209,7 +197,69 @@ test_that("launch_chrome() still retries other ports for retryable errors", {
     launch_chrome("/path/to/chrome", args = character()),
     class = "error_no_available_port"
   )
-  expect_equal(attempts, 10)
+  expect_length(rec$processes, 10)
+  expect_length(unique(fake_spawn_ports(rec)), 10)
+  # Each exited process is reaped through its handle and never signaled.
+  for (proc in rec$processes) {
+    expect_identical(fake_process_actions(proc), "wait")
+  }
+})
+
+test_that("launch_chrome() cleans up a live process that never serves an endpoint", {
+  withr::local_options(chromote.timeout.connect = 0)
+  rec <- local_fake_local_chrome(
+    process_fn = function(args, index) fake_process(args, listening = FALSE)
+  )
+
+  expect_error(
+    launch_chrome("/path/to/chrome", args = character()),
+    class = "error_no_available_port"
+  )
+
+  expect_length(rec$processes, 10)
+  expect_length(unique(fake_spawn_ports(rec)), 10)
+  for (proc in rec$processes) {
+    expect_false(proc$alive)
+    expect_identical(fake_process_actions(proc), c("SIGTERM", "wait", "wait"))
+  }
+})
+
+test_that("launch_chrome() leaves a successful process alive", {
+  rec <- local_fake_local_chrome()
+
+  res <- launch_chrome("/path/to/chrome", args = character())
+
+  expect_length(rec$processes, 1)
+  proc <- rec$processes[[1]]
+  expect_identical(res$process, proc$process)
+  expect_identical(res$port, fake_spawn_ports(rec))
+  expect_true(proc$alive)
+  expect_identical(fake_process_actions(proc), character())
+
+  # Fixed localhost endpoint and the exact origin allowlist.
+  args <- rec$spawn_args[[1]]
+  expect_true(paste0("--remote-debugging-port=", res$port) %in% args)
+  expect_identical(
+    grep("^--remote-allow-origins=", args, value = TRUE),
+    paste0("--remote-allow-origins=http://127.0.0.1:", res$port)
+  )
+})
+
+test_that("Chrome$new() runs a supplied launcher once instead of retrying", {
+  calls <- 0
+  proc <- fake_process(character())
+  launcher <- function(path, args) {
+    calls <<- calls + 1
+    list(process = proc$process, port = 9333L)
+  }
+
+  browser <- Chrome$new("/path/to/chrome", character(), .launch = launcher)
+
+  expect_equal(calls, 1)
+  expect_identical(browser$get_process(), proc$process)
+  expect_identical(browser$get_port(), 9333L)
+  expect_identical(browser$get_host(), "127.0.0.1")
+  expect_identical(proc$calls, character())
 })
 
 test_that("launch_chrome() stops the port search when the browser relaunched itself", {
@@ -288,6 +338,11 @@ test_that("launch_chrome() stops the port search when the browser relaunched its
     class = "error_browser_relaunch"
   )
   expect_false(rlang::cnd_inherits(err, "error_no_available_port"))
+
+  # The attempt cleanup only touches chromote's own (already exited) process:
+  # the relaunched child that now serves the port is left running.
+  child_pid <- as.integer(readLines(pidfile))
+  expect_true(tools::pskill(child_pid, 0L))
 
   msg <- paste(err$message, collapse = "\n")
   expect_match(msg, "relaunched itself", fixed = TRUE)
