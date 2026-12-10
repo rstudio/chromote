@@ -603,12 +603,17 @@ Chromote <- R6Class(
         with_loop(
           private$child_loop,
           {
-            if (is.null(self$SystemInfo) || !is.function(self$SystemInfo$getProcessInfo)) {
+            # Read availability from the attempt's own freshly fetched
+            # protocol, not from the grafted binding: a failed previous
+            # attempt's domains are not removed from `self`, so
+            # `self$SystemInfo` alone could name a stale method.
+            system_info <- self$protocol$SystemInfo
+            if (is.null(system_info) || !is.function(system_info$getProcessInfo)) {
               stop(
                 "the browser's protocol does not expose SystemInfo.getProcessInfo"
               )
             }
-            self$SystemInfo$getProcessInfo(wait_ = TRUE)
+            system_info$getProcessInfo(wait_ = TRUE)
           }
         ),
         error = identity

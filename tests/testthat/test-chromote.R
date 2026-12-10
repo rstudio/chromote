@@ -499,6 +499,39 @@ test_that("an unavailable SystemInfo domain fails ownership without control", {
   )
 })
 
+test_that("a stale grafted SystemInfo binding from a failed attempt is not trusted", {
+  # Attempt 1 mismatches with SystemInfo in its protocol; attempt 2's protocol
+  # no longer exposes the domain. The stale domain binding attempt 1 grafted
+  # onto the Chromote must not be used to send anything.
+  rec <- local_fake_local_chrome(
+    ws_fn = function(index) {
+      fake_websocket(respond = if (index == 1) mismatch_responder())
+    },
+    protocol_fn = function(index) fake_protocol_spec(system_info = index == 1)
+  )
+
+  expect_error(Chromote$new(), class = "error_no_available_port")
+
+  expect_identical(rec$websockets[[1]]$methods, "SystemInfo.getProcessInfo")
+  for (i in seq_along(rec$websockets)[-1]) {
+    expect_identical(rec$websockets[[i]]$methods, character())
+  }
+  for (ws in rec$websockets) {
+    expect_identical(ws$closed, 1L)
+  }
+  for (proc in rec$processes) {
+    expect_false(proc$alive)
+  }
+
+  err <- tryCatch(Chromote$new(), error = identity)
+  expect_s3_class(err$parent, "chromote_error_browser_ownership")
+  expect_match(
+    conditionMessage(err$parent),
+    "SystemInfo.getProcessInfo",
+    fixed = TRUE
+  )
+})
+
 test_that("an unanswered identity request times out into the same safe cleanup", {
   rec <- local_fake_local_chrome(
     ws_fn = function(index) fake_websocket(respond = function(method, params, id) NULL)
