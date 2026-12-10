@@ -413,17 +413,35 @@ helpful for understanding how the Chrome DevTools Protocol works.</p>
 <h2 id="resource-cleanup-and-garbage-collection">Resource cleanup and garbage collection<a class="anchor" aria-label="anchor" href="#resource-cleanup-and-garbage-collection"></a>
 </h2>
 <p>When Chromote starts a Chrome process, it calls
-<code>Chrome$new()</code>. This launches the Chrome process it using
+<code>Chrome$new()</code>. This launches the Chrome process using
 <code><a href="http://processx.r-lib.org/reference/process.html" class="external-link">processx::process()</a></code>, and enables a supervisor for the
 process. This means that if the R process stops, the supervisor will
 detect this and shut down any Chrome processes that were registered with
 the supervisor. This prevents the proliferation of Chrome processes that
 are no longer needed.</p>
+<p>Launching the browser and connecting to it are treated as a single
+attempt per candidate debugging port. If an attempt fails – because the
+candidate port turned out to be occupied, because the browser never
+served a usable endpoint in time, or because the connection or a final
+ownership check could not be completed – chromote closes only its own
+connection and terminates and reaps the Chrome process it launched for
+that attempt, before trying another port. When a local
+<code>browser=</code> is supplied instead of letting chromote launch
+one, that browser’s process is registered for the same cleanup, so a
+failed initialization terminates it. Chromote never sends
+<code>Browser.close</code> or any other command to a browser it did not
+start. Once the connection is established and the endpoint is verified
+to belong to the launched process, the browser remains alive and is
+managed by the resulting <code>Chromote</code> object, as described
+below. Browsers connected through <code>ChromeRemote</code> are running
+on another system, and chromote never terminates them locally.</p>
 <p>The Chromote package will, by default, use a single Chrome process
 and a single <code>Chromote</code> object, and each time
 <code>ChromoteSession$new()</code> is called, it will spawn them from
 the <code>Chromote</code> object. See <a href="#the-chromote-object-model">The Chromote object model</a> for more
-information.</p>
+information. Closing a session tab with <code>$close()</code> (shown <a href="#creating-new-tabs-and-managing-the-process">above</a>) is
+different from closing the browser process itself with
+<code>$parent$close()</code>.</p>
 </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
