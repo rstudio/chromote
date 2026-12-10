@@ -48,6 +48,35 @@ test_that("a successful default local attempt leaves its process alive and disar
   expect_false(is.null(b$get_child_loop()))
 })
 
+test_that("an occupied candidate is skipped without cleanup before the default attempt", {
+  probed <- integer()
+  rec <- local_fake_local_chrome()
+  local_mocked_bindings(
+    chrome_port_has_listener = function(port) {
+      probed <<- c(probed, port)
+      # The first probed candidate is occupied; every later one is clear.
+      length(probed) == 1L
+    },
+    .package = "chromote"
+  )
+
+  b <- Chromote$new()
+
+  # The occupied first candidate produced no process, no WebSocket and no
+  # cleanup actions; initialization succeeded on the next candidate.
+  expect_length(probed, 2)
+  expect_false(probed[[1]] %in% fake_spawn_ports(rec))
+  expect_length(rec$processes, 1)
+  expect_identical(fake_spawn_ports(rec), probed[2])
+  expect_length(rec$websockets, 1)
+  proc <- rec$processes[[1]]
+  expect_true(proc$alive)
+  expect_identical(fake_process_actions(proc), character())
+  expect_identical(rec$websockets[[1]]$closed, 0L)
+  expect_identical(rec$websockets[[1]]$sent, character())
+  expect_identical(b$get_browser()$get_process(), proc$process)
+})
+
 test_that("an alive process without a usable endpoint is cleaned up on every attempt", {
   withr::local_options(chromote.timeout.connect = 0)
   rec <- local_fake_local_chrome(
