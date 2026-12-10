@@ -257,6 +257,29 @@ test_that("launch_chrome() skips candidates whose port already has a listener", 
   expect_match(conditionMessage(err), "already has a listener", fixed = TRUE)
 })
 
+test_that("launch_chrome() skips the first occupied candidate and spawns on the next", {
+  probed <- integer()
+  rec <- local_fake_local_chrome()
+  local_mocked_bindings(
+    chrome_port_has_listener = function(port) {
+      probed <<- c(probed, port)
+      # The first probed candidate is occupied; every later one is clear.
+      length(probed) == 1L
+    },
+    .package = "chromote"
+  )
+
+  res <- launch_chrome("/path/to/chrome", args = character())
+
+  expect_length(probed, 2)
+  # The occupied candidate never spawned; exactly one process did, on the
+  # next (clear) candidate port, and it is the returned process.
+  expect_false(probed[[1]] %in% fake_spawn_ports(rec))
+  expect_length(rec$processes, 1)
+  expect_identical(fake_spawn_ports(rec), probed[2])
+  expect_identical(res$process, rec$processes[[1]]$process)
+})
+
 test_that("launch_chrome() launches when the preflight finds no listener", {
   # Tolerates the probe/bind race: a clear probe still spawns Chrome.
   probed <- integer()
