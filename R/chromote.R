@@ -603,7 +603,9 @@ Chromote <- R6Class(
             # attempt's domains are not removed from `self`, so
             # `self$SystemInfo` alone could name a stale method.
             system_info <- self$protocol$SystemInfo
-            if (is.null(system_info) || !is.function(system_info$getProcessInfo)) {
+            if (
+              is.null(system_info) || !is.function(system_info$getProcessInfo)
+            ) {
               stop(
                 "the browser's protocol does not expose SystemInfo.getProcessInfo"
               )

@@ -122,7 +122,9 @@ test_that("a process that ignores SIGTERM is killed and reaped", {
 test_that("a failed protocol fetch cleans up the attempt, and a retry succeeds", {
   rec <- local_fake_local_chrome(
     protocol_fn = function(index) {
-      if (index <= 2) stop("protocol fetch failed")
+      if (index <= 2) {
+        stop("protocol fetch failed")
+      }
       fake_protocol_spec()
     }
   )
@@ -135,7 +137,10 @@ test_that("a failed protocol fetch cleans up the attempt, and a retry succeeds",
     c(FALSE, FALSE, TRUE)
   )
   for (i in 1:2) {
-    expect_identical(fake_process_actions(rec$processes[[i]]), c("SIGTERM", "wait", "wait"))
+    expect_identical(
+      fake_process_actions(rec$processes[[i]]),
+      c("SIGTERM", "wait", "wait")
+    )
     # The failed attempt's own WebSocket was closed.
     expect_identical(rec$websockets[[i]]$closed, 1L)
   }
@@ -160,7 +165,10 @@ test_that("a failed WebSocket handshake cleans up the attempt, and a retry succe
 
   expect_length(rec$processes, 2)
   expect_false(rec$processes[[1]]$alive)
-  expect_identical(fake_process_actions(rec$processes[[1]]), c("SIGTERM", "wait", "wait"))
+  expect_identical(
+    fake_process_actions(rec$processes[[1]]),
+    c("SIGTERM", "wait", "wait")
+  )
   expect_true(rec$processes[[2]]$alive)
   expect_identical(fake_process_actions(rec$processes[[2]]), character())
   expect_identical(b$get_browser()$get_process(), rec$processes[[2]]$process)
@@ -371,7 +379,13 @@ test_that("a pid mismatch retries on a fresh candidate and only then takes contr
     ws_fn = function(index) {
       # The first endpoint reports a foreign browser pid; the retry reports
       # the pid of the process chromote actually spawned.
-      fake_websocket(respond = if (index == 1) mismatch_responder() else default_cdp_responder())
+      fake_websocket(
+        respond = if (index == 1) {
+          mismatch_responder()
+        } else {
+          default_cdp_responder()
+        }
+      )
     }
   )
 
@@ -381,7 +395,10 @@ test_that("a pid mismatch retries on a fresh candidate and only then takes contr
   # The mismatched attempt was cleaned up: its process terminated and reaped,
   # its WebSocket closed.
   expect_false(rec$processes[[1]]$alive)
-  expect_identical(fake_process_actions(rec$processes[[1]]), c("SIGTERM", "wait", "wait"))
+  expect_identical(
+    fake_process_actions(rec$processes[[1]]),
+    c("SIGTERM", "wait", "wait")
+  )
   expect_identical(rec$websockets[[1]]$closed, 1L)
   # Cleanup is disarmed only for the matching attempt.
   expect_true(rec$processes[[2]]$alive)
@@ -403,7 +420,9 @@ test_that("a browser pid that descends from the spawned process passes the owner
     .package = "chromote"
   )
   rec <- local_fake_local_chrome(
-    ws_fn = function(index) fake_websocket(respond = default_cdp_responder(pid = 4321))
+    ws_fn = function(index) {
+      fake_websocket(respond = default_cdp_responder(pid = 4321))
+    }
   )
 
   b <- Chromote$new()
@@ -426,19 +445,30 @@ test_that("a browser pid outside the spawned process's tree still fails and retr
   # them: the endpoint is foreign.
   local_mocked_bindings(
     ps_available = function() TRUE,
-    process_child_pids = function(pid) if (pid == 12345L) c(500L, 501L) else integer(),
+    process_child_pids = function(pid) {
+      if (pid == 12345L) c(500L, 501L) else integer()
+    },
     .package = "chromote"
   )
   rec <- local_fake_local_chrome(
     ws_fn = function(index) {
-      fake_websocket(respond = if (index == 1) mismatch_responder() else default_cdp_responder())
+      fake_websocket(
+        respond = if (index == 1) {
+          mismatch_responder()
+        } else {
+          default_cdp_responder()
+        }
+      )
     }
   )
 
   b <- Chromote$new()
 
   expect_length(rec$processes, 2)
-  expect_identical(fake_process_actions(rec$processes[[1]]), c("SIGTERM", "wait", "wait"))
+  expect_identical(
+    fake_process_actions(rec$processes[[1]]),
+    c("SIGTERM", "wait", "wait")
+  )
   expect_identical(rec$websockets[[1]]$closed, 1L)
   expect_identical(rec$websockets[[1]]$methods, "SystemInfo.getProcessInfo")
   expect_true(rec$processes[[2]]$alive)
@@ -447,11 +477,15 @@ test_that("a browser pid outside the spawned process's tree still fails and retr
 test_that("without ps a differing browser pid fails ownership even if it is a descendant", {
   local_mocked_bindings(
     ps_available = function() FALSE,
-    process_child_pids = function(pid) stop("the process tree must not be walked"),
+    process_child_pids = function(pid) {
+      stop("the process tree must not be walked")
+    },
     .package = "chromote"
   )
   rec <- local_fake_local_chrome(
-    ws_fn = function(index) fake_websocket(respond = default_cdp_responder(pid = 4321))
+    ws_fn = function(index) {
+      fake_websocket(respond = default_cdp_responder(pid = 4321))
+    }
   )
 
   err <- expect_error(Chromote$new(), class = "error_no_available_port")
@@ -468,7 +502,9 @@ test_that("without ps a differing browser pid fails ownership even if it is a de
 test_that("an exact pid match never consults the process tree", {
   local_mocked_bindings(
     ps_available = function() stop("ps must not be consulted"),
-    process_child_pids = function(pid) stop("the process tree must not be walked"),
+    process_child_pids = function(pid) {
+      stop("the process tree must not be walked")
+    },
     .package = "chromote"
   )
   rec <- local_fake_local_chrome()
@@ -625,7 +661,11 @@ test_that("an identity request error is retained as the parent of the ownership 
   expect_match(conditionMessage(err$parent), "identity request", fixed = TRUE)
   # The CDP error itself is retained one level further down.
   expect_s3_class(err$parent$parent, "chromote_error_command")
-  expect_match(conditionMessage(err$parent$parent), "Method not found", fixed = TRUE)
+  expect_match(
+    conditionMessage(err$parent$parent),
+    "Method not found",
+    fixed = TRUE
+  )
 })
 
 test_that("an unavailable SystemInfo domain fails ownership without control", {
@@ -687,7 +727,9 @@ test_that("a stale grafted SystemInfo binding from a failed attempt is not trust
 
 test_that("an unanswered identity request times out into the same safe cleanup", {
   rec <- local_fake_local_chrome(
-    ws_fn = function(index) fake_websocket(respond = function(method, params, id) NULL)
+    ws_fn = function(index) {
+      fake_websocket(respond = function(method, params, id) NULL)
+    }
   )
   proc <- fake_process(character(), listening = TRUE)
 
@@ -718,17 +760,22 @@ test_that("a result without exactly one usable browser pid fails ownership", {
       })
     }
   )
-  expect_error(Chromote$new(browser = FakeLocalBrowser$new(fake_process(character()))), "browser process entry")
+  expect_error(
+    Chromote$new(browser = FakeLocalBrowser$new(fake_process(character()))),
+    "browser process entry"
+  )
 
   # Two browser entries.
   rec <- local_fake_local_chrome(
     ws_fn = function(index) {
       fake_websocket(respond = function(method, params, id) {
         if (identical(method, "SystemInfo.getProcessInfo")) {
-          list(processInfo = list(
-            list(type = "browser", id = 12345, cpuTime = 0),
-            list(type = "browser", id = 12346, cpuTime = 0)
-          ))
+          list(
+            processInfo = list(
+              list(type = "browser", id = 12345, cpuTime = 0),
+              list(type = "browser", id = 12346, cpuTime = 0)
+            )
+          )
         }
       })
     }
@@ -765,24 +812,30 @@ test_that("a result without exactly one usable browser pid fails ownership", {
 })
 
 test_that("chromote_browser_pid_from_process_info() parses synthetic process lists", {
-  ok <- list(processInfo = list(list(type = "browser", id = 8805, cpuTime = 0.6)))
+  ok <- list(
+    processInfo = list(list(type = "browser", id = 8805, cpuTime = 0.6))
+  )
   expect_identical(chromote_browser_pid_from_process_info(ok), 8805)
 
   # A newer-schema osProcessId field wins over id.
-  new_schema <- list(processInfo = list(list(
-    type = "browser",
-    osProcessId = 4242,
-    id = 1,
-    cpuTime = 0
-  )))
+  new_schema <- list(
+    processInfo = list(list(
+      type = "browser",
+      osProcessId = 4242,
+      id = 1,
+      cpuTime = 0
+    ))
+  )
   expect_identical(chromote_browser_pid_from_process_info(new_schema), 4242)
 
   # Non-browser entries are ignored.
-  mixed <- list(processInfo = list(
-    list(type = "renderer", id = 2, cpuTime = 0),
-    list(type = "browser", id = 3, cpuTime = 0),
-    list(type = "GPU", id = 4, cpuTime = 0)
-  ))
+  mixed <- list(
+    processInfo = list(
+      list(type = "renderer", id = 2, cpuTime = 0),
+      list(type = "browser", id = 3, cpuTime = 0),
+      list(type = "GPU", id = 4, cpuTime = 0)
+    )
+  )
   expect_identical(chromote_browser_pid_from_process_info(mixed), 3)
 
   expect_match(
@@ -796,25 +849,33 @@ test_that("chromote_browser_pid_from_process_info() parses synthetic process lis
     fixed = TRUE
   )
   expect_match(
-    chromote_browser_pid_from_process_info(list(processInfo = list(
-      list(type = "browser", id = 1, cpuTime = 0),
-      list(type = "browser", id = 2, cpuTime = 0)
-    ))),
+    chromote_browser_pid_from_process_info(list(
+      processInfo = list(
+        list(type = "browser", id = 1, cpuTime = 0),
+        list(type = "browser", id = 2, cpuTime = 0)
+      )
+    )),
     "2 browser process entries",
     fixed = TRUE
   )
   expect_match(
-    chromote_browser_pid_from_process_info(list(processInfo = list(list(type = "browser")))),
+    chromote_browser_pid_from_process_info(list(
+      processInfo = list(list(type = "browser"))
+    )),
     "usable OS process id",
     fixed = TRUE
   )
   expect_match(
-    chromote_browser_pid_from_process_info(list(processInfo = list(list(type = "browser", id = 0)))),
+    chromote_browser_pid_from_process_info(list(
+      processInfo = list(list(type = "browser", id = 0))
+    )),
     "usable OS process id",
     fixed = TRUE
   )
   expect_match(
-    chromote_browser_pid_from_process_info(list(processInfo = list(list(type = "browser", id = "7")))),
+    chromote_browser_pid_from_process_info(list(
+      processInfo = list(list(type = "browser", id = "7"))
+    )),
     "usable OS process id",
     fixed = TRUE
   )

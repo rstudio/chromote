@@ -31,7 +31,10 @@ fake_process <- function(
     c(
       error_logs,
       if (listening && !is.na(port)) {
-        sprintf("DevTools listening on ws://127.0.0.1:%d/devtools/browser/x", port)
+        sprintf(
+          "DevTools listening on ws://127.0.0.1:%d/devtools/browser/x",
+          port
+        )
       }
     ),
     error_file
@@ -47,7 +50,9 @@ fake_process <- function(
     },
     signal = function(signal) {
       record(if (identical(signal, tools::SIGTERM)) "SIGTERM" else "signal")
-      if (term_exits) state$alive <- FALSE
+      if (term_exits) {
+        state$alive <- FALSE
+      }
       invisible(TRUE)
     },
     kill = function(...) {
@@ -153,13 +158,17 @@ fake_websocket <- function(
     },
     onOpen = function(callback) {
       state$on_open <- callback
-      if (state$ready == 1L) callback(list())
+      if (state$ready == 1L) {
+        callback(list())
+      }
       invisible()
     },
     onClose = function(callback) invisible(),
     onError = function(callback) invisible(),
     connect = function() {
-      if (!is.null(connect_error)) stop(connect_error)
+      if (!is.null(connect_error)) {
+        stop(connect_error)
+      }
       if (open) {
         state$ready <- 1L
         if (!is.null(state$on_open)) state$on_open(list())
@@ -199,12 +208,15 @@ fake_protocol_spec <- function(system_info = TRUE) {
     )
   )
   if (system_info) {
-    domains <- c(domains, list(
+    domains <- c(
+      domains,
       list(
-        domain = "SystemInfo",
-        commands = list(list(name = "getProcessInfo"))
+        list(
+          domain = "SystemInfo",
+          commands = list(list(name = "getProcessInfo"))
+        )
       )
-    ))
+    )
   }
   list(domains = domains)
 }
@@ -251,7 +263,12 @@ local_fake_local_chrome <- function(
         return(jsonlite::fromJSON(txt, ...))
       }
       port <- sub(".*127\\.0\\.0\\.1:([0-9]+).*", "\\1", txt)
-      list(webSocketDebuggerUrl = sprintf("ws://127.0.0.1:%s/devtools/browser/x", port))
+      list(
+        webSocketDebuggerUrl = sprintf(
+          "ws://127.0.0.1:%s/devtools/browser/x",
+          port
+        )
+      )
     },
     from_json = function(txt) {
       # WebSocket message payloads are JSON text; the only URL passed to

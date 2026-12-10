@@ -200,7 +200,10 @@ test_that("launch_chrome() stops after one spawn attempt with real processx", {
 
 test_that("port_has_listener() detects a real IPv4 listener without closing it", {
   skip_on_cran()
-  skip_if(!exists("serverSocket", "package:base"), "serverSocket() not available")
+  skip_if(
+    !exists("serverSocket", "package:base"),
+    "serverSocket() not available"
+  )
 
   # Bind a real IPv4 listener, retrying until a free port is found.
   srv <- NULL
