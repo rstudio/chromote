@@ -1,7 +1,5 @@
 # chromote 0.6.0
 
-CRAN release: 2026-12-10
-
 ## New features
 
 * New scoped timeout options `chromote.timeout.command` and `chromote.timeout.connect` override the general `chromote.timeout` option, which is now the fallback for both. `chromote.timeout.command` sets the initial `default_timeout` of a new `Chromote` object (previously hard-coded to 10 seconds), and `chromote.timeout.connect` applies to launching and connecting to Chrome. (#249)
