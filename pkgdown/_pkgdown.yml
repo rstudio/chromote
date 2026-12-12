@@ -75,5 +75,7 @@ reference:
 
 news:
   releases:
+  - text: "v0.6.0"
+    href: https://opensource.posit.co/blog/2026-12-12_chromote-0-6-0/
   - text: "v0.5.0"
     href: https://shiny.posit.co/blog/posts/chromote-0.5.0/
