@@ -17,7 +17,7 @@
 ## Citation
 
 Source:
-[`DESCRIPTION`](https://github.com/rstudio/chromote/blob/rc-v0.6.0/DESCRIPTION)
+[`DESCRIPTION`](https://github.com/rstudio/chromote/blob/main/DESCRIPTION)
 
 Aden-Buie G, Chang W, Schloerke B (2026). *chromote: Headless Chrome Web
 Browser Interface*. R package version 0.6.0,
