@@ -18,25 +18,39 @@ knitr::opts_chunk$set(
 )
 ```
 
-Chromote can control a browser running on a remote host.
-To start the browser, open a terminal on the remote host and run one of the following, depending on your platform:
+Chromote can control a browser running on a remote host that you administer.
+This example keeps Chrome’s debugging port on the remote host’s loopback interface and uses an authenticated SSH connection to reach it.
 
-**Warning: Depending on how the remote machine is configured, the Chrome debug server might be accessible to anyone on the Internet. Proceed with caution.**
+## Start Chrome on the remote host
 
-```         
-# Mac
+Use a separate profile directory for the Chrome process you plan to control.
+Starting with Chrome 136, Chrome ignores the remote debugging flag when it uses the default data directory.
+See [Chrome’s remote debugging documentation](https://developer.chrome.com/blog/remote-debugging-port).
+
+```sh
+# macOS
 "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless \
-  --remote-debugging-address=0.0.0.0 --remote-debugging-port=9222
+  --user-data-dir="$(mktemp -d)" --remote-debugging-address=127.0.0.1 \
+  --remote-debugging-port=9222
 
 # Linux
-google-chrome --headless --remote-debugging-address=0.0.0.0 --remote-debugging-port=9222
-
-# Windows
-"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe"  --headless \
-  --remote-debugging-address=0.0.0.0 --remote-debugging-port=9222
+google-chrome --headless --user-data-dir="$(mktemp -d)" \
+  --remote-debugging-address=127.0.0.1 --remote-debugging-port=9222
 ```
 
-Or you can launch this process in R:
+```powershell
+# Windows (PowerShell)
+$profileDir = Join-Path $env:TEMP ("chromote-" + [guid]::NewGuid())
+$chromeArgs = @(
+  "--headless"
+  "--user-data-dir=$profileDir"
+  "--remote-debugging-address=127.0.0.1"
+  "--remote-debugging-port=9222"
+)
+& (Join-Path $env:ProgramFiles "Google\Chrome\Application\chrome.exe") @chromeArgs
+```
+
+Or launch the browser in R on the remote host:
 
 ```{r eval=FALSE}
 library(chromote)
@@ -44,35 +58,46 @@ library(chromote)
 args <- c(
   get_chrome_args(),
   "--headless",
-  "--remote-debugging-address=0.0.0.0",
+  paste0("--user-data-dir=", tempfile("chromote-")),
+  "--remote-debugging-address=127.0.0.1",
   "--remote-debugging-port=9222"
 )
 
 p <- processx::process$new(find_chrome(), args)
-
-# To (abruptly) stop this process when you're finished with it:
-p$kill()
 ```
 
-Then, in your local R session, create a Chromote object with the `host` and `port` (you will need to use the correct IP address).
-Once it's created, you can spawn a session off of it which you can control as normal:
+## Connect through SSH
 
-``` r
+On your local machine, forward port 9223 to Chrome's loopback port on the remote host.
+Replace `user@remote-host` with the SSH destination you normally use, and leave the connection open while running R.
+
+```sh
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:9223:127.0.0.1:9222 user@remote-host
+```
+
+In your local R session, use the forwarded port to discover and attach to Chrome:
+
+```{r eval=FALSE}
 library(chromote)
 
-r <- Chromote$new(
-  browser = ChromeRemote$new(host = "10.0.0.5", port = 9222)
+browser <- Chromote$new(
+  browser = ChromeRemote$new(host = "127.0.0.1", port = 9223)
 )
+session <- browser$new_session()
 
-b <- r$new_session()
+session$go_to("data:text/html,<title>Chromote%20test</title><h1>Chromote%20test</h1>")
+session$screenshot("browser.png")
 
-b$Browser$getVersion()
-b$view()
-b$go_to("https://www.whatismybrowser.com/")
-b$screenshot("browser.png")
-b$screenshot("browser_string.png", selector = ".string-major")
+session$close()
+browser$close()
 ```
 
-When you use `$view()` on the remote browser, your local browser may block scripts for security reasons, which means that you won't be able to view the remote browser.
-If your local browser is Chrome, there will be a shield-shaped icon in the location bar that you can click in order to enable loading the scripts.
-(Note: Some browsers don't seem to work at all with the viewer.)
+Close the SSH connection when you finish.
+If you started a dedicated Chrome process for this task, shut it down on the remote host when you no longer need it.
+If you launched it with `processx`, call `p$kill()` from the remote R session.
+
+## Hosted browser endpoints
+
+`ChromeRemote$new(host, port)` uses plain HTTP `/json/version` to discover a WebSocket URL.
+A service that provides only an authenticated browser-level `wss://` URL, such as [Cloudbrowser](https://cloudbrowser.tv/docs/connections), requires a client that accepts the complete URL directly.
+Providing the hostname and port of that service to `ChromeRemote` does not supply the WebSocket path or credentials.
